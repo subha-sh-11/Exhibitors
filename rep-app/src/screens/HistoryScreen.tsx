@@ -58,7 +58,7 @@ export default function HistoryScreen({ navigation }: TabProps<"HistoryTab">) {
                     {d.closed && d.status !== "APPROVED" ? ` · ${t("Day closed")}` : ""}
                   </Text>
                   <Text style={[type.caption, tabular]}>
-                    {d.shows === 1 ? t("1 show") : t("{n} shows", { n: d.shows })} · {t("Canteen")} {inr(d.canteenTotal)} · {t("Parking")} {inr(d.parkingTotal)}
+                    {d.shows === 1 ? t("1 show") : t("{n} shows", { n: d.shows })} · {t("Tickets")} {inr(d.ticketTotal)} · {t("Canteen")} {inr(d.canteenTotal)} · {t("Parking")} {inr(d.parkingTotal)}
                     {d.otherTotal ? ` · ${t("Other")} ${inr(d.otherTotal)}` : ""}
                   </Text>
                   <Pill tone={tone} label={t(label)} />

@@ -112,7 +112,7 @@ export default function LoginScreen() {
             </View>
             <View style={{ marginTop: space(8) }}>
               <Text style={[styles.welcome, wide && { fontSize: 40, lineHeight: 46 }]}>Welcome back</Text>
-              <Text style={styles.tagline}>Canteen and parking for every show</Text>
+              <Text style={styles.tagline}>Tickets, canteen and parking for every show</Text>
             </View>
           </LinearGradient>
 
@@ -189,7 +189,7 @@ export default function LoginScreen() {
               </View>
 
               {step === "phone" ? (
-                <Text style={styles.help}>Not registered? Ask the office to add your number under Representatives.</Text>
+                <Text style={styles.help}>Not registered? Ask the office to add your number under Team.</Text>
               ) : null}
             </View>
           </View>

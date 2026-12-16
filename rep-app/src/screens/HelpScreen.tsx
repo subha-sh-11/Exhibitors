@@ -3,13 +3,17 @@ import { IconTile } from "../components/bits";
 import { Screen } from "../components/Screen";
 import { Row, Section } from "../components/ui";
 import { useT } from "../i18n";
-import { callSupport, SUPPORT_PHONE } from "../support";
+import { useOffice } from "../support";
 import { type } from "../theme";
 
 const TOPICS: [string, string][] = [
   [
+    "Your part, and the office's",
+    "You send each show from your theatres. A manager at the office checks it, then approves it or sends it back to you with a note. Once it's approved it can't be changed. The office also adds the movies, the usual prices and your theatres, so call them if one of those is wrong.",
+  ],
+  [
     "After every show",
-    "Open the theatre and the screen, tap the show and select the movie. Enter how many of each canteen item sold, how many vehicles parked, and anything else the theatre charged for. The app works out the income. Then send it to the office.",
+    "Open the theatre and the screen, tap the show and select the movie. Enter how many tickets sold in each seat class, how many of each canteen item sold, how many vehicles parked, and anything else the theatre charged for. The app adds it all up. Send it as soon as the show ends, and the office sees it straight away.",
   ],
   [
     "Prices",
@@ -17,11 +21,11 @@ const TOPICS: [string, string][] = [
   ],
   [
     "Something not on the list",
-    "Tap Add an item, Add a vehicle type or Add other income, name it, then enter its price and how many. It's on the list for the next show too.",
+    "Tap Add a seat class, Add an item, Add a vehicle type or Add other income, name it, then enter its price and how many. It's on the list for the next show too.",
   ],
   [
     "If the office sends a show back",
-    "It shows as Sent back with the office's note. Open it, correct the numbers and resubmit.",
+    "It's at the top of Today under Fix these first, with the office's note, whichever day it's from. Tap it, correct the numbers and resubmit.",
   ],
   [
     "Selecting the movie",
@@ -51,15 +55,16 @@ const TOPICS: [string, string][] = [
 
 export default function HelpScreen() {
   const t = useT();
+  const office = useOffice();
 
   return (
     <Screen>
-      <Section footer="Stuck, or something looks wrong? Call customer care.">
+      <Section footer="Stuck, or something looks wrong? Call the office.">
         <Row
           left={<IconTile name="call-outline" />}
-          title={t("Customer care")}
-          subtitle={SUPPORT_PHONE || "Ask the office for the number"}
-          onPress={SUPPORT_PHONE ? callSupport : undefined}
+          title={t("Call the office")}
+          subtitle={office.phone ? [office.name, office.phone].filter(Boolean).join(" · ") : "The office hasn't added a number yet"}
+          onPress={office.call}
         />
       </Section>
 

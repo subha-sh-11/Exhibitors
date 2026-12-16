@@ -7,20 +7,22 @@ import { Avatar, TabHeader } from "../components/TabHeader";
 import { Row, Section } from "../components/ui";
 import { useT } from "../i18n";
 import type { TabProps } from "../navigation";
-import { callSupport, SUPPORT_PHONE } from "../support";
+import { useMe, useOffice } from "../support";
 import { colors, space, type } from "../theme";
 
-/** The rep's own details, their theatres, and where to get help. */
+/** The rep's own details, what they do, their theatres, and who to call. */
 export default function ProfileScreen({ navigation }: TabProps<"ProfileTab">) {
   const t = useT();
-  const { me, signOut } = useAuth();
+  const { signOut } = useAuth();
+  const me = useMe();
+  const office = useOffice();
 
   return (
     <Screen header={<TabHeader title={t("Profile")} right={<LangToggle />} />}>
       <View style={{ alignItems: "center", paddingTop: space(6), gap: space(1.5) }}>
         <Avatar name={me?.rep.name} size={72} />
         <Text style={[type.title, { marginTop: space(2) }]}>{me?.rep.name}</Text>
-        <Text style={type.sub}>{[me?.rep.phone, me?.company].filter(Boolean).join(" · ")}</Text>
+        <Text style={type.sub}>{[t("Representative"), me?.rep.phone].filter(Boolean).join(" · ")}</Text>
       </View>
 
       {me?.theatres.length ? (
@@ -31,12 +33,12 @@ export default function ProfileScreen({ navigation }: TabProps<"ProfileTab">) {
         </Section>
       ) : null}
 
-      <Section>
+      <Section footer="You send each show. The office approves it, or sends it back to you with a note.">
         <Row
           left={<IconTile name="call-outline" />}
-          title={t("Customer care")}
-          subtitle={SUPPORT_PHONE || "Ask the office for the number"}
-          onPress={SUPPORT_PHONE ? callSupport : undefined}
+          title={t("Call the office")}
+          subtitle={office.phone ? [office.name, office.phone].filter(Boolean).join(" · ") : "The office hasn't added a number yet"}
+          onPress={office.call}
         />
         <Row left={<IconTile name="help-circle-outline" />} title={t("Help")} onPress={() => navigation.navigate("Help")} />
       </Section>
