@@ -1,0 +1,33 @@
+# Scratch data-extraction scripts (one-off, not part of the app)
+extract.py
+extract2.py
+extract3.py
+extract4.py
+dump_rows.py
+dump_fmt.py
+chk.py
+themesweep.py
+__pycache__/
+*.pyc
+
+
+
+# Generated / intermediate data dumps
+allrows.txt
+theatres.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+
+.vscode/
+
+# Internal docs & data dumps (not part of the app)
+*.docx
+*.pdf
+*.xls
+*.xlsx
+PROJECT_DOCUMENTATION.md
+og_terms.json
+

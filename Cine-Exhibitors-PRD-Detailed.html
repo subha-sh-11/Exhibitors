@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cine Exhibitors - Product Requirements</title>
+<style>
+  @page {
+    size: A4;
+    margin: 17mm 16mm 16mm 16mm;
+    @bottom-left { content: "Cine Exhibitors · Product requirements · Dec 2026"; font: 7.5pt "Segoe UI", sans-serif; color: #8a8f98; }
+    @bottom-right { content: counter(page); font: 7.5pt "Segoe UI", sans-serif; color: #8a8f98; }
+  }
+  @page :first { @bottom-left { content: none; } @bottom-right { content: none; } }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 9pt; line-height: 1.48; color: #1f2430; margin: 0; }
+  h1 { font-size: 30pt; font-weight: 700; margin: 0 0 4pt; letter-spacing: -0.5pt; }
+  h2 { font-size: 16pt; font-weight: 600; margin: 0 0 8pt; break-after: avoid; }
+  h2 .n { color: #ea580c; margin-right: 4pt; }
+  h3 { font-size: 11pt; font-weight: 600; margin: 11pt 0 4pt; break-after: avoid; }
+  section { break-before: page; }
+  section.flow { break-before: auto; margin-top: 18pt; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 1.5pt; }
+  ul li::marker { color: #ea580c; }
+  ol li::marker { color: #ea580c; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 3pt 0 8pt; font-size: 8.4pt; break-inside: auto; }
+  tr { break-inside: avoid; }
+  th { text-align: left; font-size: 7.6pt; font-weight: 600; letter-spacing: 0.4pt; text-transform: uppercase; color: #7a6f66; background: #fbf4ee; padding: 5pt 7pt; border-bottom: 1px solid #eadfd6; }
+  td { padding: 4.5pt 7pt; border-bottom: 1px solid #eceae7; vertical-align: top; }
+  td:first-child { font-weight: 600; }
+  table.plain td:first-child { font-weight: 400; }
+  .bar { width: 46pt; height: 4pt; background: #ea580c; border-radius: 2pt; margin: 18pt 0 16pt; }
+  .sub { font-size: 12pt; color: #5b6270; margin-bottom: 22pt; }
+  .meta { display: grid; grid-template-columns: 92pt 1fr; gap: 4pt 12pt; font-size: 8.9pt; margin-bottom: 18pt; }
+  .meta div:nth-child(odd) { color: #6b7280; }
+  .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22pt; font-size: 8.9pt; }
+  .toc div { border-bottom: 1px solid #eceae7; padding: 3.5pt 0; }
+  .toc span { color: #ea580c; display: inline-block; width: 18pt; }
+  .legend { border-top: 1px solid #eceae7; padding-top: 8pt; font-size: 8pt; color: #6b7280; margin-top: 18pt; }
+  .pill { display: inline-block; font-size: 7.4pt; font-weight: 600; padding: 0.5pt 6pt; border-radius: 8pt; vertical-align: 1pt; margin-left: 4pt; }
+  .built { background: #e3f5ec; color: #0f6f45; }
+  .partial { background: #fbf0dc; color: #8a5806; }
+  .notbuilt { background: #fbe6e5; color: #a52822; }
+  .new { background: #e8ecfd; color: #3446b3; }
+  h3 .pill, h2 .pill { font-size: 7.6pt; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8pt; margin: 10pt 0 14pt; }
+  .card { background: #fbf4ee; border-radius: 5pt; padding: 8pt 10pt; font-size: 8pt; color: #5b6270; }
+  .card b { display: block; font-size: 15pt; color: #ea580c; font-weight: 700; margin-bottom: 2pt; }
+  pre { background: #fbf4ee; border-left: 3pt solid #ea580c; padding: 9pt 12pt; font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.1pt; line-height: 1.6; white-space: pre-wrap; margin: 4pt 0 10pt; break-inside: avoid; }
+  .note { background: #f5f7ff; border-left: 3pt solid #5b6ee1; padding: 8pt 11pt; margin: 6pt 0 10pt; font-size: 9pt; break-inside: avoid; }
+  .note.warn { background: #fff8ec; border-left-color: #d99a2b; }
+  .note b:first-child { color: #2f3ea0; }
+  .note.warn b:first-child { color: #8a5806; }
+  .newbox { border: 1px solid #d9def8; border-radius: 6pt; padding: 10pt 12pt; margin: 4pt 0 12pt; background: #fafbff; }
+  .newbox h3 { margin-top: 0; }
+  .twocol { columns: 2; column-gap: 22pt; }
+  .small { font-size: 8.4pt; color: #5b6270; }
+  .mark { color: #3446b3; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="bar"></div>
+<h1>Cine Exhibitors</h1>
+<div class="sub">Product requirements: canteen, parking and other income for every show</div>
+
+<div class="meta">
+  <div>Version</div><div>4.0 (draft), 16 December 2026. Replaces 3.0 (11 December 2026).</div>
+  <div>Status</div><div>Website and phone app built and tested on a development PC. Not yet online, and not yet tried on a real phone.</div>
+  <div>Product parts</div><div>Office website (also the server) and the theatre representative phone app</div>
+  <div>Code</div><div><span class="mono">cine-distribution/frontend</span> on branch <span class="mono">exhibitors-canteen-parking</span>, and <span class="mono">rep-app</span></div>
+</div>
+
+<div class="note"><b>What changed from 3.0.</b> Version 3.0 added canteen and parking on top of ticket entry. Exhibitors don't need ticket prices or ticket submissions, so 4.0 removes them, along with gross, GST, distributor share and the DCR (daily collection report) upload. Canteen and parking prices are now set for each movie, and theatres can record any other income they charge for. Cine Distribution stays a separate product and isn't changed.</div>
+
+<h3 style="margin-top:18pt">Contents</h3>
+<div class="toc">
+  <div><span>1</span>Summary</div>
+  <div><span>6</span>Rules and calculations</div>
+  <div><span>2</span>Goals and scope</div>
+  <div><span>7</span>Data and API</div>
+  <div><span>3</span>Users and access</div>
+  <div><span>8</span>Security</div>
+  <div><span>4</span>Office website</div>
+  <div><span>9</span>Testing</div>
+  <div><span>5</span>Phone app</div>
+  <div><span>10</span>Before launch and open decisions</div>
+</div>
+<div class="legend">Markers: <span class="pill built">Built</span> working and tested on a development PC &nbsp; <span class="pill partial">Partial</span> works with limits &nbsp; <span class="pill notbuilt">Not built</span> needed but missing</div>
+
+<section>
+<h2><span class="n">1</span>Summary</h2>
+<p>Cine Exhibitors records what each theatre earns on each show from its canteen, its parking and anything else it charges for. Prices can differ by movie, by theatre and by show, so every show keeps the prices actually charged.</p>
+<ol>
+  <li><b>The office</b> adds theatres, representatives and movies, and sets prices.</li>
+  <li><b>The representative</b> opens a show on their phone, selects the movie that played, and enters how many of each item sold and how many vehicles parked. They change any price that was different, then send it.</li>
+  <li><b>The office</b> approves the show or sends it back with a note, and sees income by day, movie and theatre.</li>
+</ol>
+
+<h3>Example: one show</h3>
+<table class="plain">
+  <tr><th>Line</th><th>Price</th><th>Number</th><th style="text-align:right">Amount</th></tr>
+  <tr><td>Popcorn</td><td>₹150 (the movie's price was ₹140; the rep changed it)</td><td>80 sold</td><td style="text-align:right">₹12,000</td></tr>
+  <tr><td>Soft drink</td><td>₹60</td><td>65 sold</td><td style="text-align:right">₹3,900</td></tr>
+  <tr><td>Samosa</td><td>₹25.50</td><td>3 sold</td><td style="text-align:right">₹76.50</td></tr>
+  <tr><td>Ice cream</td><td>₹60 (added by the rep)</td><td>12 sold</td><td style="text-align:right">₹720</td></tr>
+  <tr><td>Two-wheeler parking</td><td>₹25</td><td>90 vehicles</td><td style="text-align:right">₹2,250</td></tr>
+  <tr><td>Four-wheeler parking</td><td>₹50</td><td>45 vehicles, for 40 spaces (marked)</td><td style="text-align:right">₹2,250</td></tr>
+  <tr><td>3D glasses (other income)</td><td>₹30</td><td>10</td><td style="text-align:right">₹300</td></tr>
+  <tr><td><b>Show income</b></td><td>Canteen ₹16,696.50, parking ₹4,500, other ₹300</td><td></td><td style="text-align:right"><b>₹21,496.50</b></td></tr>
+</table>
+</section>
+
+<section class="flow">
+<h2><span class="n">2</span>Goals and scope</h2>
+<table>
+  <tr><th style="width:36%">Goal</th><th>How the product meets it</th></tr>
+  <tr><td>Know what every show earned</td><td>Canteen, parking and other income are entered per show and added up by the server.</td></tr>
+  <tr><td>Handle prices that keep changing</td><td>The office sets prices per movie, for all theatres or one. The rep can change any price on a show. The show keeps the price charged, even if the office changes its list later.</td></tr>
+  <tr><td>Quick entry at the theatre</td><td>The items and their latest prices are already filled in, so the rep mostly types counts.</td></tr>
+  <tr><td>Figures the office has checked</td><td>Each show is approved or sent back with a note. An approved show can't be changed.</td></tr>
+</table>
+<h3>Not part of this product</h3>
+<ul>
+  <li>Ticket prices, ticket counts, seat classes, gross, GST, distributor share and DCR uploads.</li>
+  <li>Canteen stock, purchases, wastage and profit.</li>
+  <li>Connecting to canteen billing or parking ticket machines.</li>
+</ul>
+</section>
+
+<section class="flow">
+<h2><span class="n">3</span>Users and access <span class="pill built">Built</span></h2>
+<table>
+  <tr><th style="width:20%">User</th><th style="width:26%">Signs in with</th><th>Can do</th></tr>
+  <tr><td>Admin</td><td>Email and password, on the website</td><td>Everything: theatres, representatives, users, movies, prices, approvals, reports and sign-in history.</td></tr>
+  <tr><td>Office user (view only)</td><td>Email and password, on the website. The admin creates the account.</td><td>Looks at the dashboard, movies, and the canteen and parking report, and downloads Excel. Can't change or approve anything.</td></tr>
+  <tr><td>Representative</td><td>Phone number and a 6-digit code, on the app</td><td>Enters and corrects shows, only at their own theatres.</td></tr>
+</table>
+<p>A theatre has one representative at a time. A representative can have several theatres.</p>
+
+<h2 style="margin-top:18pt"><span class="n">4</span>Office website <span class="pill built">Built</span></h2>
+<table>
+  <tr><th style="width:20%">Page</th><th>What it does</th></tr>
+  <tr><td>Dashboard</td><td>Income for today, the last 7 days or the last 30 days, split into canteen, parking and other. Shows a chart by day, tables by movie and by theatre, and how many theatres have entered shows and closed the day.</td></tr>
+  <tr><td>Canteen &amp; parking</td><td>Every show entered, filtered by dates, theatre, movie and status. Totals for each item and vehicle, with the range of prices charged. Open a show to see its lines, then approve it or send it back with a note. All waiting shows can be approved at once. The Excel download has sheets for shows, canteen, parking and other income.</td></tr>
+  <tr><td>Movies</td><td>Add a movie with its language, release date and status (setting up, running or finished). Set its canteen, parking and other prices for every theatre, or for one. See its income by theatre and by day.</td></tr>
+  <tr><td>Theatres</td><td>Name, place, single screen or multiplex, screens and seats. Choose the representative. Set usual prices, parking spaces and show timings.</td></tr>
+  <tr><td>Representatives</td><td>Add, edit, switch off or delete. Choose their theatres. Switching someone off signs their phone out.</td></tr>
+  <tr><td>Users</td><td>Add or delete view-only office users and reset their passwords.</td></tr>
+  <tr><td>History</td><td>Every sign-in to the website: who, when and from which device. The place shows too when the website is hosted on Vercel.</td></tr>
+</table>
+<p>The website works on a computer or a phone, in light or dark.</p>
+</section>
+
+<section>
+<h2><span class="n">5</span>Phone app <span class="pill built">Built</span></h2>
+<table>
+  <tr><th style="width:20%">Screen</th><th>What it does</th></tr>
+  <tr><td>Today</td><td>Income so far, shows entered, and the rep's theatres. Says when the office has sent a show back.</td></tr>
+  <tr><td>Theatre</td><td>The day's shows, screen by screen. Arrows go back up to seven days, for a show that was missed or ended after midnight.</td></tr>
+  <tr><td>Select the movie</td><td>The running movies. The rep chooses for every show, because a screen can play different movies in one day.</td></tr>
+  <tr><td>Show</td><td>Canteen, parking and other income: a price and a count for each line, with the total worked out as they type. The rep can add a line that isn't on the list.</td></tr>
+  <tr><td>Day summary</td><td>The day's shows and total, and where the rep closes the day.</td></tr>
+  <tr><td>Report, History</td><td>Today's income by movie, and earlier days with their approval status.</td></tr>
+  <tr><td>Profile, Help</td><td>The rep's details and theatres, the customer care number, and how-to notes.</td></tr>
+</table>
+<h3>Other things the rep can do</h3>
+<ul>
+  <li>Mark a show that didn't run, with the reason. It earns nothing and still goes to the office.</li>
+  <li>Add an extra show with its own name and start time.</li>
+  <li>At a multiplex, move a show's start time and give the reason, such as a long movie. That movie's show the next day starts from the moved time.</li>
+  <li>Clear a show that was entered under the wrong movie, until it's approved.</li>
+</ul>
+<p>Main labels are in English and Telugu. <span class="pill partial">Partial</span> Help and longer messages are in English only.</p>
+
+<h2 style="margin-top:18pt"><span class="n">6</span>Rules and calculations <span class="pill built">Built</span></h2>
+<h3>Income</h3>
+<pre>Line amount   = price × number, to the paisa
+Show income   = canteen + parking + other income</pre>
+<p>The server works out every total. Totals sent by a phone are never used.</p>
+
+<h3>The price a new show starts at</h3>
+<p>For each item, the app uses the first of these office prices that has been set:</p>
+<ol>
+  <li>The movie's price at this theatre.</li>
+  <li>The movie's price for every theatre.</li>
+  <li>The theatre's usual price.</li>
+</ol>
+<p>If this movie sold that item at this theatre at a different price <b>after</b> the office set its price, the newer price is used. So a rep's change carries on to the movie's next show there, until the office sets a new price. One movie's price never moves to another movie, unless the office has never priced that item.</p>
+
+<h3>Checks on what's entered</h3>
+<ul>
+  <li>An item with a count needs a price. Prices can be up to ₹1,00,000, and counts must be whole numbers.</li>
+  <li>More vehicles than parking spaces is marked in the app and the report. It isn't blocked, because vehicles come and go.</li>
+  <li>Each show time on a screen takes one movie. If two phones send different movies for it, the first one is kept.</li>
+  <li>Shows can't be entered for a future day, before a movie's release date, or for a movie that's finished or still being set up.</li>
+</ul>
+
+<h3>Show status</h3>
+<table>
+  <tr><th style="width:20%">Status</th><th>Meaning</th><th style="width:30%">Can the rep change it?</th></tr>
+  <tr><td>To enter</td><td>Nothing sent yet</td><td>Yes</td></tr>
+  <tr><td>Entered</td><td>Waiting for the office</td><td>Yes</td></tr>
+  <tr><td>Didn't run</td><td>Sent with a reason, waiting for the office</td><td>Yes</td></tr>
+  <tr><td>Sent back</td><td>The office wants a correction, and says what</td><td>Yes, and sends it again</td></tr>
+  <tr><td>Approved</td><td>Accepted by the office</td><td>No, unless the office sends it back</td></tr>
+</table>
+<h3>Closing the day</h3>
+<p>The rep closes the day when every show is in. Any show time left empty counts as nothing played. The day can't be closed while a show is sent back, and changing a show opens the day again.</p>
+</section>
+
+<section class="flow">
+<h2><span class="n">7</span>Data and API</h2>
+<p>The website and the app share one PostgreSQL database, through the website's server (Next.js). The app is built with Expo (React Native). Tables are created on first use. The product needs its own database, separate from Cine Distribution, because both use tables named theatres, movies and reps.</p>
+<table>
+  <tr><th style="width:34%">Table</th><th>Holds</th></tr>
+  <tr><td><span class="mono">theatres</span>, <span class="mono">movies</span>, <span class="mono">reps</span>, <span class="mono">assignments</span></td><td>Theatres and screens, movies, representatives, and who covers which theatre</td></tr>
+  <tr><td><span class="mono">exhibitor_theatres</span></td><td>Each theatre's usual prices, parking spaces and show timings</td></tr>
+  <tr><td><span class="mono">exhibitor_movie_prices</span></td><td>Each movie's own prices, for every theatre or one</td></tr>
+  <tr><td><span class="mono">exhibitor_shows</span></td><td>One row per show: movie, time, lines with the prices charged, totals, status and note</td></tr>
+  <tr><td><span class="mono">exhibitor_days</span></td><td>Days the rep has closed</td></tr>
+  <tr><td><span class="mono">exhibitor_login_codes</span>, <span class="mono">exhibitor_sessions</span></td><td>Phone sign-in codes and sessions, stored only as hashes</td></tr>
+  <tr><td><span class="mono">app_users</span>, <span class="mono">login_history</span></td><td>Office users and website sign-ins</td></tr>
+</table>
+<table>
+  <tr><th style="width:44%">API</th><th>Used for</th></tr>
+  <tr><td><span class="mono">/api/rep/auth/*</span></td><td>App: ask for a code, sign in, sign out</td></tr>
+  <tr><td><span class="mono">/api/rep/me</span>, <span class="mono">/api/rep/today</span></td><td>App: the rep, their theatres and today's totals</td></tr>
+  <tr><td><span class="mono">/api/rep/theatres/[id]/day</span>, <span class="mono">lines</span>, <span class="mono">entries</span>, <span class="mono">close-day</span>, <span class="mono">history</span></td><td>App: a day's shows, starting prices, sending or clearing a show, closing the day, earlier days</td></tr>
+  <tr><td><span class="mono">/api/theatres</span>, <span class="mono">/api/theatres/[id]/setup</span>, <span class="mono">rep</span></td><td>Office: theatres, usual prices and timings, the representative</td></tr>
+  <tr><td><span class="mono">/api/movies</span>, <span class="mono">/api/movies/[id]/prices</span></td><td>Office: movies and their prices</td></tr>
+  <tr><td><span class="mono">/api/shows</span>, <span class="mono">/api/summary</span></td><td>Office: shows and approvals, and income totals</td></tr>
+  <tr><td><span class="mono">/api/reps</span>, <span class="mono">/api/users</span>, <span class="mono">/api/history</span></td><td>Office: representatives, view-only users, sign-in history</td></tr>
+</table>
+
+<h2 style="margin-top:18pt"><span class="n">8</span>Security</h2>
+<ul>
+  <li>The server checks every request. A rep reaches only their own theatres, and a view-only user can't change anything, whatever the screen shows.</li>
+  <li>A phone code works once, for 5 minutes and 5 tries. A number can ask for 3 codes in 10 minutes. A phone stays signed in for 30 days.</li>
+  <li>Office users' passwords, phone codes and phone sessions are stored as hashes.</li>
+  <li>Deleting an office user or switching off a rep ends their access at once.</li>
+</ul>
+
+<div style="break-inside:avoid">
+<h2 style="margin-top:18pt"><span class="n">9</span>Testing</h2>
+<p>Run on 16 December 2026 against the final build, on a development PC:</p>
+<ul>
+  <li><b>122 server checks, all passed:</b> access rules, prices, entry, approvals, two phones sending at once, totals, deletions and sign-in limits.</li>
+  <li><b>34 browser checks, all passed:</b> the full flow in Chrome, from adding a theatre on the website, through entry in the app's web version, to approval.</li>
+  <li>Not tested: a real phone, the Android build, a hosted database, or many people using it at once.</li>
+</ul>
+</div>
+</section>
+
+<section class="flow">
+<h2><span class="n">10</span>Before launch and open decisions</h2>
+<h3>Needed before launch</h3>
+<table>
+  <tr><th style="width:34%">Item</th><th>Why</th></tr>
+  <tr><td>SMS for sign-in codes <span class="pill notbuilt">Not built</span></td><td>No SMS provider is connected. In test mode the code shows on the screen, so anyone who knows a rep's number could sign in as them.</td></tr>
+  <tr><td>Own admin password and secret key</td><td>There are no defaults. The website refuses every office sign-in until both are set.</td></tr>
+  <tr><td>Hosting and a database</td><td>The website needs an address and its own hosted PostgreSQL database, with backups.</td></tr>
+  <tr><td>Android build and phone testing</td><td>The app needs its own Expo project and the website's address. It has its own package name, so it installs beside the distribution app.</td></tr>
+  <tr><td>Limit on wrong office passwords <span class="pill notbuilt">Not built</span></td><td>The website doesn't yet slow down repeated password guesses.</td></tr>
+  <tr><td>Customer care number</td><td>None is set yet. It goes into the app's settings when it's built.</td></tr>
+  <tr><td>Telugu check</td><td>A Telugu speaker should check the new labels.</td></tr>
+</table>
+<h3>Open decisions</h3>
+<table>
+  <tr><th style="width:44%">Question</th><th>What the product does until it's decided</th></tr>
+  <tr><td>Which other parameters does the exhibitor need for each movie or show?</td><td>"Other income" is an open list. The office names what it charges for, such as 3D glasses, with a price and a count. Anything that isn't a price and a count, such as an expense or a fixed daily amount, would need to be added.</td></tr>
+  <tr><td>Should the admin be able to delete a theatre?</td><td>A theatre can be edited but not deleted, so its past income stays.</td></tr>
+  <tr><td>Does any office staff member besides the admin need to approve shows?</td><td>Only the admin approves. Other office users can only look.</td></tr>
+  <tr><td>Will the app have its own icon?</td><td>It uses the distribution app's icon for now.</td></tr>
+</table>
+</section>
+</body>
+</html>
