@@ -230,6 +230,7 @@ export type EntryInput = {
 export const api = {
   requestCode: (phone: string) => request<{ ok: true; devCode?: string }>("/auth/request-code", send("POST", { phone })),
   verifyCode: (phone: string, code: string) => request<{ token: string }>("/auth/verify-code", send("POST", { phone, code })),
+  signIn: (username: string, password: string) => request<{ token: string }>("/auth/sign-in", send("POST", { username, password })),
   signOut: () => request<{ ok: true }>("/auth/sign-out", send("POST", {})),
   me: () => request<Me>("/me"),
   today: () => request<TodayOverview>("/today"),

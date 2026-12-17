@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { recordLogin } from "@/backend/access/login-history";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signInReady, signSession, USER_SESSION_COOKIE } from "@/backend/access/session";
 import { checkSignIn } from "@/backend/access/sign-in";
+import { isRepSignIn } from "@/backend/reps";
 import type { OfficeRole } from "@/shared/roles";
 
 const HOME = "/admin/dashboard";
@@ -28,10 +29,13 @@ export async function POST(req: Request) {
   }
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Bad request" }, { status: 400 });
-  const email = String(body.email ?? "").trim().toLowerCase();
+  const email = String(body.email ?? "");
   const password = String(body.password ?? "");
 
   const who = await checkSignIn(email, password);
   if (who) return welcome(req, who.email, who.role, who.owner);
-  return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+  if (await isRepSignIn(email, password)) {
+    return NextResponse.json({ error: "This is a representative's sign-in. It works on the phone app, not on this website." }, { status: 403 });
+  }
+  return NextResponse.json({ error: "That username or password isn't right." }, { status: 401 });
 }

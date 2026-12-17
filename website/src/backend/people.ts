@@ -4,6 +4,7 @@ import { ADMIN_EMAIL } from "@/backend/access/session";
 import { query } from "@/backend/core/db";
 import { Problem } from "@/backend/core/problem";
 import { OFFICE_ROLES, officeRole, type OfficeRole } from "@/shared/roles";
+import { MIN_PASSWORD } from "@/shared/sign-in";
 
 // People who sign in to the website, and who the representatives call.
 
@@ -19,7 +20,6 @@ export type Person = {
 type Row = { id: string; email: string; name: string | null; phone: string; office_role: string | null; last_sign_in: Date | null };
 
 const COLUMNS = "id, email, name, phone, office_role, last_sign_in";
-const MIN_PASSWORD = 8;
 const personOf = (r: Row): Person => ({
   id: r.id,
   email: r.email,

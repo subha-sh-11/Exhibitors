@@ -5,6 +5,7 @@ import type { Rep } from "@/backend/reps";
 import type { TheatreInfo } from "@/backend/theatres";
 import { api, messageOf } from "@/frontend/common/api";
 import { field, Label, Notice, primary, secondary } from "@/frontend/common/ui";
+import { MIN_PASSWORD } from "@/shared/sign-in";
 
 /** Adds a representative, or changes one, and chooses their theatres. */
 export default function RepForm({
@@ -17,10 +18,11 @@ export default function RepForm({
   rep?: Rep;
   reps: Rep[];
   theatres: TheatreInfo[];
-  onSaved: (rep: Rep) => void;
+  /** password is set when a new one was typed. */
+  onSaved: (rep: Rep, password: string) => void;
   onCancel: () => void;
 }) {
-  const [form, setForm] = useState({ name: rep?.name ?? "", phone: rep?.phone ?? "", region: rep?.region ?? "" });
+  const [form, setForm] = useState({ name: rep?.name ?? "", phone: rep?.phone ?? "", region: rep?.region ?? "", username: rep?.username ?? "", password: "" });
   const [mine, setMine] = useState(() => new Set(rep?.theatreIds));
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,9 +38,9 @@ export default function RepForm({
     try {
       const d = await api<{ rep: Rep }>(rep ? `/api/reps/${rep.id}` : "/api/reps", {
         method: rep ? "PATCH" : "POST",
-        body: { ...form, theatreIds: [...mine] },
+        body: { ...form, password: form.username ? form.password : "", theatreIds: [...mine] },
       });
-      onSaved(d.rep);
+      onSaved(d.rep, form.password);
     } catch (err) {
       setProblem(messageOf(err));
       setBusy(false);
@@ -51,12 +53,20 @@ export default function RepForm({
         <Label text="Name">
           <input className={field} value={form.name} maxLength={80} required autoFocus onChange={(e) => set({ name: e.target.value })} />
         </Label>
-        <Label text="Phone number (they sign in with it)">
-          <input type="tel" className={field} value={form.phone} maxLength={30} required onChange={(e) => set({ phone: e.target.value })} />
+        <Label text="Phone number (they sign in with a code)">
+          <input type="tel" className={field} value={form.phone} maxLength={30} required={!form.username} onChange={(e) => set({ phone: e.target.value })} />
         </Label>
         <Label text="Area (if you like)">
           <input className={field} value={form.region} maxLength={80} onChange={(e) => set({ region: e.target.value })} />
         </Label>
+        <Label text="Username (to sign in with a password instead)">
+          <input className={field} value={form.username} maxLength={40} autoCapitalize="none" autoComplete="off" onChange={(e) => set({ username: e.target.value })} />
+        </Label>
+        {form.username && (
+          <Label text={rep?.username ? "New password (empty keeps the old one)" : "Password"}>
+            <input className={field} value={form.password} minLength={MIN_PASSWORD} required={!rep?.username} autoComplete="off" onChange={(e) => set({ password: e.target.value })} />
+          </Label>
+        )}
       </div>
 
       <div>

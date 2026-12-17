@@ -5,8 +5,7 @@ import type { Person } from "@/backend/people";
 import { api, messageOf } from "@/frontend/common/api";
 import { field, Label, Notice, primary, secondary } from "@/frontend/common/ui";
 import { OFFICE_ROLES, ROLES, type AnyRole, type OfficeRole } from "@/shared/roles";
-
-const DOMAIN = "@svf.in"; // added when only a username is typed
+import { MIN_PASSWORD, officeEmail } from "@/shared/sign-in";
 
 /** A password that's easy to read out: no 0, O, 1, l or I. */
 export function newPassword() {
@@ -60,8 +59,7 @@ export default function PersonForm({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
-  const typed = form.username.trim().toLowerCase().replace(/\s+/g, "");
-  const email = typed && !typed.includes("@") ? typed + DOMAIN : typed;
+  const email = officeEmail(form.username);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -96,7 +94,7 @@ export default function PersonForm({
               <input className={field} value={form.username} maxLength={120} required autoCapitalize="none" autoComplete="off" onChange={(e) => set({ username: e.target.value })} />
             </Label>
             <Label text="Password (change it if you like)">
-              <input className={field} value={form.password} minLength={8} required autoComplete="off" onChange={(e) => set({ password: e.target.value })} />
+              <input className={field} value={form.password} minLength={MIN_PASSWORD} required autoComplete="off" onChange={(e) => set({ password: e.target.value })} />
             </Label>
           </>
         )}

@@ -55,9 +55,9 @@ export default function TeamPage({ searchParams }: { searchParams: Promise<{ add
     setEditing("");
     setRole(decides ? null : "rep");
   };
-  const shareRep = (r: Rep) => {
+  const shareRep = (r: Rep, password = "") => {
     close();
-    setShare({ name: r.name, message: repMessage(r, theatresOf(r), contact), phone: r.phone });
+    setShare({ name: r.name, message: repMessage(r, theatresOf(r), contact, password), phone: r.phone });
     document.querySelector("main")?.scrollTo({ top: 0 });
   };
   const sharePerson = (p: Person, password: string) => {
@@ -81,7 +81,7 @@ export default function TeamPage({ searchParams }: { searchParams: Promise<{ add
         <div className={`${card} space-y-5 p-5`}>
           {decides && <RolePicker value={role} roles={ADDABLE} onChange={setRole} />}
           {role === "rep" ? (
-            <RepForm theatres={theatres} reps={reps} onCancel={close} onSaved={(r) => { load(); shareRep(r); }} />
+            <RepForm theatres={theatres} reps={reps} onCancel={close} onSaved={(r, password) => { load(); shareRep(r, password); }} />
           ) : role ? (
             <PersonForm role={role} onCancel={close} onSaved={(p, password) => { loadOffice(); sharePerson(p, password); }} />
           ) : (
@@ -99,13 +99,13 @@ export default function TeamPage({ searchParams }: { searchParams: Promise<{ add
           {reps.map((r) =>
             editing === r.id ? (
               <li key={r.id} className={`${card} p-4`}>
-                <RepForm rep={r} theatres={theatres} reps={reps} onCancel={close} onSaved={() => { close(); load(); }} />
+                <RepForm rep={r} theatres={theatres} reps={reps} onCancel={close} onSaved={(saved, password) => { close(); load(); if (password) shareRep(saved, password); }} />
               </li>
             ) : (
               <Line key={r.id} avatar={<RepAvatar name={r.name} color={r.color} size={38} />} name={r.name} tag={r.active ? ROLES.rep.name : "Switched off"}>
                 <p className={`text-sm ${r.theatreIds.length ? "text-body" : amber}`}>{r.theatreIds.length ? theatresOf(r).join(", ") : "No theatres yet, so they can't send shows"}</p>
                 <p className="text-sm text-faint">
-                  {[r.phone, r.region].filter(Boolean).join(", ")}. <span className={r.active && !r.lastSignIn ? amber : ""}>{seen(r.lastSignIn)}</span>
+                  {[r.username, r.phone, r.region].filter(Boolean).join(", ")}. <span className={r.active && !r.lastSignIn ? amber : ""}>{seen(r.lastSignIn)}</span>
                 </p>
                 <Buttons>
                   {r.active && <button onClick={() => shareRep(r)} className={secondary}>How to sign in</button>}

@@ -8,10 +8,13 @@ import { ROLES } from "@/shared/roles";
 
 const callUs = (c: Contact | null) => (c ? `\n\nQuestions? Call ${c.name || "the office"} on ${c.phone}.` : "");
 
-export const repMessage = (rep: Rep, theatres: string[], contact: Contact | null) =>
+export const repMessage = (rep: Rep, theatres: string[], contact: Contact | null, password = "") =>
   `Hello ${rep.name}, you can now send your shows on Cine Exhibitors.` +
   (theatres.length ? `\n\nYour theatres: ${theatres.join(", ")}` : "") +
-  `\n\n1. Open the Cine Exhibitors app on your phone.\n2. Sign in with this number: ${rep.phone}\n3. Type the 6-digit code.` +
+  `\n\n1. Open the Cine Exhibitors app on your phone.` +
+  (rep.username
+    ? `\n2. Tap "Use a password".\n3. Username: ${rep.username}\nPassword: ${password || "the one the office gave you"}`
+    : `\n2. Sign in with this number: ${rep.phone}\n3. Type the 6-digit code.`) +
   `\n4. When a show ends, tap it, choose the movie, and enter what sold. Then send it to the office.` +
   callUs(contact);
 

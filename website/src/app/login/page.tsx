@@ -116,8 +116,8 @@ export default function LoginPage() {
 
           <form onSubmit={submit} className="space-y-4">
             <label className="block text-sm font-medium text-[#6b4a35]">
-              <span className="mb-1.5 block">Email</span>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" className={input} />
+              <span className="mb-1.5 block">Username or email</span>
+              <input type="text" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" className={input} />
             </label>
             <div>
               <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-[#6b4a35]">Password</label>

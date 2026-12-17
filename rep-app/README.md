@@ -9,7 +9,7 @@ website in `../website`, so start that first.
 2. `npm install`
 3. `npx expo start`, then press `w` for the browser. Or scan the code with Expo Go on a phone that's on
    the same Wi-Fi as this PC.
-4. Sign in with a phone number the office has added under Team.
+4. Sign in with a phone number the office has added under Team, or with the username and password set there.
 
 The app looks for the website on this PC. To use another address, copy `.env.example`
 to `.env` and set it there.

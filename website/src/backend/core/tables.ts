@@ -12,6 +12,11 @@ export const TABLES = `
     status TEXT, role_id TEXT, password_hash TEXT
   );
   ALTER TABLE reps ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
+  -- For representatives who sign in with a password instead of a code.
+  ALTER TABLE reps ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_tries INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_at TIMESTAMPTZ;
+  CREATE UNIQUE INDEX IF NOT EXISTS reps_username ON reps (username) WHERE username <> '';
   -- People who sign in to the website. office_role is one of those in roles.ts; with none, they can only look.
   CREATE TABLE IF NOT EXISTS app_users (
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT DEFAULT '',

@@ -1,7 +1,9 @@
 import crypto from "crypto";
+import { hashPassword, verifyPassword } from "@/backend/access/passwords";
 import { ensureTables, query } from "@/backend/core/db";
 import { pool } from "@/backend/core/pool";
 import { Problem } from "@/backend/core/problem";
+import { MIN_PASSWORD } from "@/shared/sign-in";
 
 // Representatives, the theatres they cover, and signing in on the phone app.
 
@@ -10,6 +12,7 @@ const CODE_MS = 5 * 60 * 1000;
 const CODE_WINDOW_MS = 10 * 60 * 1000;
 const CODES_PER_WINDOW = 3;
 const MAX_TRIES = 5;
+const USERNAME = /^[a-z0-9._-]{3,40}$/;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
@@ -27,6 +30,8 @@ export type Rep = {
   id: string;
   name: string;
   phone: string;
+  /** Set when they sign in with a password. Empty when they only use a code. */
+  username: string;
   region: string;
   color: string;
   /** Switched off, they can't sign in. */
@@ -39,6 +44,7 @@ type RepRow = {
   id: string;
   name: string;
   phone: string | null;
+  username: string;
   region: string | null;
   color: string | null;
   status: string | null;
@@ -48,15 +54,16 @@ type RepRow = {
 
 export async function listReps(): Promise<Rep[]> {
   const rows = await query<RepRow>(
-    `SELECT r.id, r.name, r.phone, r.region, r.color, r.status, r.last_sign_in,
+    `SELECT r.id, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in,
             COALESCE(ARRAY_AGG(a.theatre_id::text) FILTER (WHERE a.theatre_id IS NOT NULL), '{}') AS theatres
        FROM reps r LEFT JOIN assignments a ON a.rep_id = r.id
-      GROUP BY r.id, r.name, r.phone, r.region, r.color, r.status, r.last_sign_in ORDER BY r.name`
+      GROUP BY r.id, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in ORDER BY r.name`
   );
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     phone: r.phone ?? "",
+    username: r.username,
     region: r.region ?? "",
     color: r.color ?? COLORS[0],
     active: r.status === "approved",
@@ -79,7 +86,18 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
     .slice(0, 30);
   const key = phoneKey(phone);
   const active = typeof body.active === "boolean" ? body.active : (before?.active ?? true);
-  if (active && !/^\d{10}$/.test(key)) throw new Problem("Enter a 10-digit phone number. They sign in with it.");
+  const username = String(body.username ?? before?.username ?? "")
+    .trim()
+    .toLowerCase();
+  const password = String(body.password ?? "");
+  if (username && !USERNAME.test(username)) throw new Problem("A username is 3 to 40 letters, numbers, dots or dashes, with no spaces.");
+  if (password && !username) throw new Problem("Enter a username to go with the password.");
+  if (username && !before?.username && !password) throw new Problem("Enter a password to go with the username.");
+  if (password && password.length < MIN_PASSWORD) throw new Problem(`Use a password of at least ${MIN_PASSWORD} characters.`);
+  // Without a username, the phone number is the only way in.
+  if (active && !/^\d{10}$/.test(key) && (phone || !username)) throw new Problem("Enter a 10-digit phone number. They sign in with it.");
+  // null keeps the password they have.
+  const hash = !username ? "" : password ? hashPassword(password) : null;
   const region = String(body.region ?? before?.region ?? "")
     .trim()
     .slice(0, 80);
@@ -94,12 +112,18 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
     await client.query("SELECT pg_advisory_xact_lock(724013)");
     const same = key ? await client.query(`SELECT name FROM reps WHERE ${PHONE_KEY} = $1 AND id <> $2`, [key, repId]) : null;
     if (same?.rows[0]) throw new Problem(`${same.rows[0].name} already has this phone number.`, 409);
+    const taken = username ? await client.query("SELECT name FROM reps WHERE username = $1 AND id <> $2", [username, repId]) : null;
+    if (taken?.rows[0]) throw new Problem(`${taken.rows[0].name} already has this username.`, 409);
     if (id) {
-      await client.query("UPDATE reps SET name=$2, phone=$3, region=$4, status=$5 WHERE id=$1", [repId, name, phone, region, status]);
+      await client.query(
+        `UPDATE reps SET name=$2, phone=$3, region=$4, status=$5, username=$6, password_hash=COALESCE($7, password_hash),
+                wrong_tries = CASE WHEN $7::text IS NULL THEN wrong_tries ELSE 0 END WHERE id=$1`,
+        [repId, name, phone, region, status, username, hash]
+      );
     } else {
       await client.query(
-        "INSERT INTO reps (id, name, email, phone, region, color, status, password_hash) VALUES ($1,$2,'',$3,$4,$5,$6,'')",
-        [repId, name, phone, region, COLORS[crypto.randomInt(COLORS.length)], status]
+        "INSERT INTO reps (id, name, email, phone, region, color, status, username, password_hash) VALUES ($1,$2,'',$3,$4,$5,$6,$7,$8)",
+        [repId, name, phone, region, COLORS[crypto.randomInt(COLORS.length)], status, username, hash ?? ""]
       );
     }
     if (theatreIds) {
@@ -110,8 +134,8 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
       await client.query("DELETE FROM assignments WHERE rep_id = $1 OR theatre_id::text = ANY($2)", [repId, theatreIds]);
       for (const t of theatreIds) await client.query("INSERT INTO assignments (theatre_id, rep_id) VALUES ($1,$2)", [t, repId]);
     }
-    // Switching a representative off signs their phone out.
-    if (!active) await client.query("DELETE FROM exhibitor_sessions WHERE rep_id = $1", [repId]);
+    // Switching a representative off signs their phone out, and so does a new password.
+    if (!active || password) await client.query("DELETE FROM exhibitor_sessions WHERE rep_id = $1", [repId]);
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
@@ -189,13 +213,47 @@ export async function verifyCode(body: Record<string, unknown>) {
   const rep = await repByPhone(key);
   const used = await query("UPDATE exhibitor_login_codes SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id", [latest.id]);
   if (!used.length) throw new Problem("That code has been used. Ask for a new one.");
+  return startSession(rep.id);
+}
+
+/** Signs in with the username and password the office gave them. */
+export const signInWithPassword = async (body: Record<string, unknown>) =>
+  startSession(await checkPassword(String(body.username ?? "").trim().toLowerCase(), String(body.password ?? "")));
+
+/** Whether this is a representative's sign-in, typed on the office website by mistake. */
+export const isRepSignIn = (username: string, password: string) =>
+  checkPassword(username.trim().toLowerCase(), password).then(
+    () => true,
+    (e) => {
+      if (e instanceof Problem) return false;
+      throw e;
+    }
+  );
+
+/** The representative's id, or a Problem. Too many wrong tries make them wait. */
+async function checkPassword(username: string, password: string): Promise<string> {
+  if (!username || !password) throw new Problem("Enter your username and password.");
+  // Counting the try first, as for codes, so guesses sent at the same time can't get past the limit.
+  const [rep] = await query<{ id: string; password_hash: string | null; wrong_tries: number }>(
+    `UPDATE reps SET wrong_tries = CASE WHEN wrong_at > $2 THEN wrong_tries + 1 ELSE 1 END,
+            wrong_at = CASE WHEN wrong_at > $2 AND wrong_tries >= $3 THEN wrong_at ELSE now() END
+      WHERE username = $1 AND status = 'approved' RETURNING id, password_hash, wrong_tries`,
+    [username, new Date(Date.now() - CODE_WINDOW_MS), MAX_TRIES]
+  );
+  if (rep && rep.wrong_tries > MAX_TRIES) throw new Problem("Too many wrong tries. Wait 10 minutes and try again.", 429);
+  if (!rep || !verifyPassword(password, rep.password_hash)) throw new Problem("That username or password isn't right.");
+  await query("UPDATE reps SET wrong_tries = 0, wrong_at = NULL WHERE id = $1", [rep.id]);
+  return rep.id;
+}
+
+async function startSession(repId: string) {
   const token = crypto.randomBytes(32).toString("base64url");
   await query("INSERT INTO exhibitor_sessions (token_hash, rep_id, expires_at) VALUES ($1,$2,$3)", [
     sha256(token),
-    rep.id,
+    repId,
     new Date(Date.now() + SESSION_MS),
   ]);
-  await query("UPDATE reps SET last_sign_in = now() WHERE id = $1", [rep.id]);
+  await query("UPDATE reps SET last_sign_in = now() WHERE id = $1", [repId]);
   return { token };
 }
 
