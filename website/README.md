@@ -9,13 +9,29 @@ The office website, and the server the phone app (`rep-app`) talks to. It covers
 
 ## Run it on this PC
 
-You need Node 20 or newer (22.18 for `npm test`) and a PostgreSQL database of its own.
+You need Node 20 or newer (22.18 for `npm test` and the sample data) and a PostgreSQL database of its own.
 
 1. Make an empty database: `createdb cine_exhibitors`
 2. Copy `.env.example` to `.env.local` and fill it in. Nobody can sign in until `ADMIN_PASSWORD` and
    `AUTH_SECRET` are set.
 3. `npm install`
-4. `npm run dev`, then open http://localhost:3200
+4. For the sample data: `npm run sample-data`
+5. `npm run dev`, then open http://localhost:3200
+
+### The sample data
+
+Everyone who loads it gets the same 4 theatres, 6 movies, 4 distributors, 9 bookings, 300 shows, bank accounts and
+payments. 13 shows are waiting for approval and 1 is sent back, so each role has something to do.
+
+| Sign in on | Usernames | Password |
+|---|---|---|
+| Website | `admin`, `manager`, `accountant`, `viewer` | Your own `ADMIN_PASSWORD` |
+| Phone app, with "Use a password" | `representative`, `representative2`, `representative3` | Your own `ADMIN_PASSWORD` |
+
+- The shows are from 4 to 16 December 2026. If a page looks empty, choose those dates.
+- It only fills an empty database. `npm run sample-data -- --reset` **deletes everything in the database** and loads it
+  again. It only works on a database on your own computer.
+- It's for trying things out. Don't load it into the database the business uses.
 
 ## Where things go
 
@@ -25,6 +41,8 @@ You need Node 20 or newer (22.18 for `npm test`) and a PostgreSQL database of it
 | `src/backend` | Everything that runs on the server: the database, signing in, and one file for each subject. | `shared` |
 | `src/frontend` | The parts pages are made of, in a folder for each subject. `common/` has the ones used everywhere. | `shared`, and types from `backend` |
 | `src/shared` | Rules both sides follow, such as GST, film hire and roles, with their tests. | Nothing else |
+
+The sample data and the script that loads it are in `sample-data`.
 
 `npm run lint` refuses an import that breaks the last column. A page never calls the backend itself: it loads
 from the API with `useApi` and saves with `api`, as the phone app does with its own routes.
