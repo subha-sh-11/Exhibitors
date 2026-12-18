@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { colors, focusRing, font, hairline, radius, shadow, space, tabular, type } from "../theme";
 import { Button } from "./ui";
 
-// The canteen, parking and other income rows of one show: a price and a count each.
+// The ticket, canteen, parking and other income rows of one show: a price and a count each.
 
 /** Typed values stay as text, so "12." can be typed on the way to 12.50. */
 export type Line = { name: string; price: string; count: string; spaces: number | null };

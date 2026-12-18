@@ -78,7 +78,7 @@ export function Card({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
 
-/** Orange poster card with the day's income so far. */
+/** Orange poster card with what the day has collected so far. */
 export function SummaryCard({ totals, done, total }: { totals: Totals; done: number; total: number }) {
   const t = useT();
   const pct = total ? Math.min(1, done / total) : 0;
@@ -86,7 +86,7 @@ export function SummaryCard({ totals, done, total }: { totals: Totals; done: num
     <LinearGradient {...poster} colors={poster.colors} locations={poster.locations} style={styles.poster}>
       <View style={styles.bulb} pointerEvents="none" />
       <View>
-        <Text style={styles.posterLabel}>{t("Income so far")}</Text>
+        <Text style={styles.posterLabel}>{t("Collected so far")}</Text>
         <Text style={[styles.posterValue, { fontSize: 28 }, tabular]} numberOfLines={1}>
           {inr(totals.income)}
         </Text>
@@ -94,6 +94,7 @@ export function SummaryCard({ totals, done, total }: { totals: Totals; done: num
       <View style={{ flexDirection: "row", gap: space(3) }}>
         {(
           [
+            ["Tickets", totals.ticketTotal],
             ["Canteen", totals.canteenTotal],
             ["Parking", totals.parkingTotal],
             ["Other", totals.otherTotal],
@@ -117,13 +118,14 @@ export function SummaryCard({ totals, done, total }: { totals: Totals; done: num
   );
 }
 
-/** Canteen, parking and other side by side, under a total. */
+/** Tickets, canteen, parking and other side by side, under a total. */
 export function Split({ totals }: { totals: Totals }) {
   const t = useT();
   return (
     <View style={{ flexDirection: "row", gap: space(3) }}>
       {(
         [
+          ["Tickets", totals.ticketTotal],
           ["Canteen", totals.canteenTotal],
           ["Parking", totals.parkingTotal],
           ["Other", totals.otherTotal],

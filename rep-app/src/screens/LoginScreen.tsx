@@ -50,13 +50,15 @@ if (Platform.OS === "web" && typeof document !== "undefined" && !document.getEle
 }
 
 export default function LoginScreen() {
-  const { requestCode, verifyCode } = useAuth();
+  const { requestCode, verifyCode, signIn } = useAuth();
   const insets = useSafeAreaInsets();
   // Side by side on a wide screen, as on the dashboard; stacked on a phone.
   const wide = useWindowDimensions().width >= 820;
-  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [step, setStep] = useState<"phone" | "code" | "password">("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [devCode, setDevCode] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,6 +89,16 @@ export default function LoginScreen() {
     void run(() => verifyCode(phone, code));
   };
 
+  const checkPassword = () => {
+    if (!username.trim() || !password) return setError("Enter your username and password.");
+    void run(() => signIn(username, password));
+  };
+
+  const show = (next: "phone" | "password") => {
+    setStep(next);
+    setError("");
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
@@ -112,18 +124,20 @@ export default function LoginScreen() {
             </View>
             <View style={{ marginTop: space(8) }}>
               <Text style={[styles.welcome, wide && { fontSize: 40, lineHeight: 46 }]}>Welcome back</Text>
-              <Text style={styles.tagline}>Canteen and parking for every show</Text>
+              <Text style={styles.tagline}>Tickets, canteen and parking for every show</Text>
             </View>
           </LinearGradient>
 
           {/* The form */}
           <View style={[styles.main, { paddingBottom: insets.bottom + space(8) }, wide && styles.mainWide]}>
             <View style={styles.column}>
-              <Text style={styles.heading}>{step === "phone" ? "Sign in" : "Enter the code"}</Text>
+              <Text style={styles.heading}>{step === "code" ? "Enter the code" : "Sign in"}</Text>
               <Text style={[type.sub, { marginTop: space(1.5), lineHeight: 19 }]}>
                 {step === "phone"
                   ? "Use the phone number the office has for you. We'll send a 6-digit code."
-                  : `We sent a code to ${phone}. It works for 5 minutes.`}
+                  : step === "password"
+                    ? "Use the username and password the office gave you."
+                    : `We sent a code to ${phone}. It works for 5 minutes.`}
               </Text>
 
               <View style={{ gap: space(4), marginTop: space(5) }}>
@@ -141,6 +155,34 @@ export default function LoginScreen() {
                     returnKeyType="go"
                     onSubmitEditing={sendCode}
                   />
+                ) : step === "password" ? (
+                  <>
+                    <Field
+                      label="Username"
+                      value={username}
+                      onChangeText={(v) => {
+                        setUsername(v);
+                        if (error) setError("");
+                      }}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="username"
+                      returnKeyType="next"
+                    />
+                    <Field
+                      label="Password"
+                      value={password}
+                      onChangeText={(v) => {
+                        setPassword(v);
+                        if (error) setError("");
+                      }}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoComplete="current-password"
+                      returnKeyType="go"
+                      onSubmitEditing={checkPassword}
+                    />
+                  </>
                 ) : (
                   <Field
                     label="Code"
@@ -172,24 +214,28 @@ export default function LoginScreen() {
               <View style={{ marginTop: space(5), gap: space(2) }}>
                 <Button
                   title={step === "phone" ? "Send code" : "Sign in"}
-                  onPress={step === "phone" ? sendCode : checkCode}
+                  onPress={step === "phone" ? sendCode : step === "password" ? checkPassword : checkCode}
                   loading={busy}
                 />
                 {step === "code" ? (
                   <Button
                     title="Use a different number"
                     variant="plain"
-                    onPress={() => {
-                      setStep("phone");
-                      setError("");
-                    }}
+                    onPress={() => show("phone")}
                     disabled={busy}
                   />
-                ) : null}
+                ) : (
+                  <Button
+                    title={step === "phone" ? "Use a password" : "Use my phone number"}
+                    variant="plain"
+                    onPress={() => show(step === "phone" ? "password" : "phone")}
+                    disabled={busy}
+                  />
+                )}
               </View>
 
-              {step === "phone" ? (
-                <Text style={styles.help}>Not registered? Ask the office to add your number under Representatives.</Text>
+              {step !== "code" ? (
+                <Text style={styles.help}>Not registered? Ask the office to add you under Team.</Text>
               ) : null}
             </View>
           </View>

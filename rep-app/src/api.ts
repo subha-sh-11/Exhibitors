@@ -88,6 +88,8 @@ export type Me = {
   company: string;
   /** Today's date in India, from the server. */
   today: string;
+  /** Who to call at the office. Null until the office sets it. */
+  office: { name: string; phone: string } | null;
   theatres: TheatreRef[];
 };
 
@@ -97,9 +99,10 @@ export type ShowStatus = "OPEN" | "SUBMITTED" | "APPROVED" | "SENT_BACK" | "DID_
 export type ItemLine = { item: string; price: number | null; qty: number | null };
 /** slots are the theatre's parking spaces for this vehicle, set by the office. */
 export type ParkingLine = { type: string; rate: number | null; vehicles: number | null; slots: number | null };
-/** What one show sold. other is anything else the theatre charges for, as the office names it. */
-export type ShowLines = { canteen: ItemLine[]; parking: ParkingLine[]; other: ItemLine[] };
-export type Totals = { canteenTotal: number; parkingTotal: number; otherTotal: number; income: number };
+/** What one show sold. For tickets, item is the seat class and the price includes GST. other is anything else the theatre charges for. */
+export type ShowLines = { tickets: ItemLine[]; canteen: ItemLine[]; parking: ParkingLine[]; other: ItemLine[] };
+/** income is everything the show collected. */
+export type Totals = { ticketTotal: number; canteenTotal: number; parkingTotal: number; otherTotal: number; income: number };
 
 /** A show time on a screen. The movie is null until the rep picks one. */
 export type Slot = ShowLines &
@@ -119,6 +122,8 @@ export type Slot = ShowLines &
     reason: string | null;
     /** The office's note when it sent the show back. */
     note: string | null;
+    /** Who wrote the note, when the office has their name. */
+    noteBy: string | null;
     movieId: string | null;
     movieName: string | null;
   };
@@ -163,8 +168,24 @@ export type MovieSummary = Totals & {
   shows: number;
   sentBack: number;
 };
+/** A show waiting for the rep: where it is, so one tap opens it. */
+type ShowRef = {
+  theatreId: string;
+  theatreName: string;
+  date: string;
+  screenId: string;
+  screenName: string;
+  slotKey: string;
+  label: string;
+};
+export type SentBackShow = ShowRef & { movieId: string; movieName: string; note: string; noteBy: string | null };
+
 export type TodayOverview = {
   today: string;
+  /** Sent back by the office, from any day. */
+  sentBack: SentBackShow[];
+  /** Started today and not entered yet. */
+  toEnter: (ShowRef & { time: string | null })[];
   theatres: (Totals & {
     theatre: TheatreRef;
     date: string;
@@ -200,6 +221,7 @@ export type EntryInput = {
   timeReason?: string;
   /** Why it didn't run. A show that didn't run has no lines. */
   didNotRun?: string;
+  tickets?: ItemLine[];
   canteen?: ItemLine[];
   parking?: ParkingLine[];
   other?: ItemLine[];
@@ -208,6 +230,7 @@ export type EntryInput = {
 export const api = {
   requestCode: (phone: string) => request<{ ok: true; devCode?: string }>("/auth/request-code", send("POST", { phone })),
   verifyCode: (phone: string, code: string) => request<{ token: string }>("/auth/verify-code", send("POST", { phone, code })),
+  signIn: (username: string, password: string) => request<{ token: string }>("/auth/sign-in", send("POST", { username, password })),
   signOut: () => request<{ ok: true }>("/auth/sign-out", send("POST", {})),
   me: () => request<Me>("/me"),
   today: () => request<TodayOverview>("/today"),
@@ -228,14 +251,15 @@ export const api = {
 /** The rep has dealt with this show: sent what it sold, or said it didn't run. */
 export const isDone = (s: ShowStatus) => s === "SUBMITTED" || s === "APPROVED" || s === "DID_NOT_RUN";
 
-/** Adds up shows' income. */
+/** Adds up what shows collected. */
 export const sumOf = (list: Totals[]): Totals =>
   list.reduce(
     (n, s) => ({
+      ticketTotal: n.ticketTotal + s.ticketTotal,
       canteenTotal: n.canteenTotal + s.canteenTotal,
       parkingTotal: n.parkingTotal + s.parkingTotal,
       otherTotal: n.otherTotal + s.otherTotal,
       income: n.income + s.income,
     }),
-    { canteenTotal: 0, parkingTotal: 0, otherTotal: 0, income: 0 },
+    { ticketTotal: 0, canteenTotal: 0, parkingTotal: 0, otherTotal: 0, income: 0 },
   );

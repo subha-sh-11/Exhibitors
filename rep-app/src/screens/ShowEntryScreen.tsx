@@ -7,7 +7,7 @@ import { Banner, Card, Split } from "../components/bits";
 import { type Line, lineProblem, LineSection, numberOf, textOf, totalOf } from "../components/LineSection";
 import { StartTime } from "../components/StartTime";
 import { Button, ErrorState, Loading, Row, Section } from "../components/ui";
-import { clock, fromDay, inr, longDate } from "../format";
+import { clock, count, fromDay, inr, longDate } from "../format";
 import { useT } from "../i18n";
 import type { ScreenProps } from "../navigation";
 import { colors, font, hairline, radius, space, tabular, type } from "../theme";
@@ -15,7 +15,7 @@ import { useLoad } from "../useLoad";
 
 const REASONS = ["No audience", "Power or projector problem", "Cancelled by the theatre", "Other reason"];
 
-type Draft = { canteen: Line[]; parking: Line[]; other: Line[] };
+type Draft = { tickets: Line[]; canteen: Line[]; parking: Line[]; other: Line[] };
 
 const itemLine = (l: ItemLine): Line => ({ name: l.item, price: textOf(l.price), count: textOf(l.qty), spaces: null });
 const parkingLine = (l: ParkingLine): Line => ({ name: l.type, price: textOf(l.rate), count: textOf(l.vehicles), spaces: l.slots });
@@ -27,13 +27,14 @@ function draftOf(sent: ShowLines | null, start: ShowLines): Draft {
     return [...mine, ...rest.filter((l) => !named.has(l.name.toLowerCase()))];
   };
   return {
+    tickets: join(sent?.tickets.map(itemLine) ?? [], start.tickets.map(itemLine)),
     canteen: join(sent?.canteen.map(itemLine) ?? [], start.canteen.map(itemLine)),
     parking: join(sent?.parking.map(parkingLine) ?? [], start.parking.map(parkingLine)),
     other: join(sent?.other.map(itemLine) ?? [], start.other.map(itemLine)),
   };
 }
 
-const NOTHING: ShowLines = { canteen: [], parking: [], other: [] };
+const NOTHING: ShowLines = { tickets: [], canteen: [], parking: [], other: [] };
 
 /** An extra show the rep is adding. It isn't saved until they send it. */
 const newExtra = (screen: DayScreen, slotKey: string, extra: { label: string; time: string }): Slot => ({
@@ -48,13 +49,14 @@ const newExtra = (screen: DayScreen, slotKey: string, extra: { label: string; ti
   status: "OPEN",
   reason: null,
   note: null,
+  noteBy: null,
   ...NOTHING,
   ...sumOf([]),
   movieId: null,
   movieName: null,
 });
 
-/** One show: what the canteen, the parking and anything else sold, at the prices charged. */
+/** One show: its tickets, canteen, parking and anything else sold, at the prices charged. */
 export default function ShowEntryScreen({ navigation, route }: ScreenProps<"ShowEntry">) {
   const { theatreId, movieId, date, screenId, slotKey, draft: extra } = route.params;
   // Always loaded fresh, so a price the office has just changed isn't missed.
@@ -84,7 +86,7 @@ export default function ShowEntryScreen({ navigation, route }: ScreenProps<"Show
       />
     );
   }
-  return <ShowForm navigation={navigation} params={route.params} movie={movie} show={show} start={data.start} multiplex={data.day.multiplex} />;
+  return <ShowForm navigation={navigation} params={route.params} movie={movie} show={show} seats={screen?.seats ?? 0} start={data.start} multiplex={data.day.multiplex} />;
 }
 
 function ShowForm({
@@ -92,6 +94,7 @@ function ShowForm({
   params,
   movie,
   show,
+  seats,
   start,
   multiplex,
 }: {
@@ -99,6 +102,8 @@ function ShowForm({
   params: ScreenProps<"ShowEntry">["route"]["params"];
   movie: DayMovie;
   show: Slot;
+  /** The screen's seats, or 0 when the office hasn't set them. */
+  seats: number;
   start: ShowLines;
   multiplex: boolean;
 }) {
@@ -126,8 +131,13 @@ function ShowForm({
   const [timeOpen, setTimeOpen] = useState(false);
 
   const locked = show.status === "APPROVED" || !movie.canEnter;
-  const totals = { canteenTotal: totalOf(draft.canteen), parkingTotal: totalOf(draft.parking), otherTotal: totalOf(draft.other) };
-  const income = Math.round((totals.canteenTotal + totals.parkingTotal + totals.otherTotal) * 100) / 100;
+  const totals = {
+    ticketTotal: totalOf(draft.tickets),
+    canteenTotal: totalOf(draft.canteen),
+    parkingTotal: totalOf(draft.parking),
+    otherTotal: totalOf(draft.other),
+  };
+  const income = Math.round((totals.ticketTotal + totals.canteenTotal + totals.parkingTotal + totals.otherTotal) * 100) / 100;
   // At a multiplex, a usual show can start at another time, with a reason.
   const canMove = multiplex && !show.isExtra && !!show.usualTime;
   const newTime = canMove && pickedTime ? pickedTime : null;
@@ -137,10 +147,17 @@ function ShowForm({
   const needsTimeReason = moved && newTime !== savedTime && !timeReason.trim();
   const shownTime = newTime ?? show.time;
 
-  const all = [...draft.canteen, ...draft.parking, ...draft.other];
+  const sold = draft.tickets.reduce((n, l) => n + (numberOf(l.count) ?? 0), 0);
+  const all = [...draft.tickets, ...draft.canteen, ...draft.parking, ...draft.other];
   const problem = needsTimeReason
     ? "Say why the start time changed."
-    : (lineProblem(all) ?? (all.some((l) => l.count !== "") ? null : "Enter what was sold. Put 0 if nothing was."));
+    : (lineProblem(all) ??
+      // Film hire is worked out from the tickets, so they can't be left out by mistake.
+      (draft.tickets.length && !draft.tickets.some((l) => l.count !== "")
+        ? "Enter the tickets sold. Put 0 if none were."
+        : all.some((l) => l.count !== "")
+          ? null
+          : "Enter what was sold. Put 0 if nothing was."));
 
   const base = {
     movieId,
@@ -167,6 +184,7 @@ function ShowForm({
       api.saveEntry(theatreId, {
         ...base,
         ...(newTime ? { time: newTime, ...(moved && timeReason.trim() ? { timeReason: timeReason.trim() } : {}) } : {}),
+        tickets: items(draft.tickets),
         canteen: items(draft.canteen),
         parking: draft.parking.map((l) => ({ type: l.name, rate: numberOf(l.price), vehicles: numberOf(l.count), slots: l.spaces })),
         other: items(draft.other),
@@ -258,6 +276,20 @@ function ShowForm({
               <Text style={styles.intro}>Prices start at the latest ones. Change any that were different for this show.</Text>
             )}
             <LineSection
+              title={seats ? `${t("Tickets")} · ${t("{n} seats", { n: count(seats) })}` : t("Tickets")}
+              priceLabel={`${t("Price")} ₹`}
+              countLabel={t("Sold")}
+              addLabel={t("Add a seat class")}
+              namePlaceholder="Seat class"
+              empty="No seat classes here."
+              lines={draft.tickets}
+              locked={locked}
+              onChange={(tickets) => setDraft({ ...draft, tickets })}
+            />
+            {seats && sold > seats ? (
+              <Text style={styles.warn}>{`That's ${count(sold)} tickets for ${count(seats)} seats. Check the numbers.`}</Text>
+            ) : null}
+            <LineSection
               title={t("Canteen")}
               priceLabel={`${t("Price")} ₹`}
               countLabel={t("Sold")}
@@ -293,7 +325,7 @@ function ShowForm({
 
             <Card>
               <View style={styles.totalRow}>
-                <Text style={type.strong}>{t("Show income")}</Text>
+                <Text style={type.strong}>{t("Show collection")}</Text>
                 <Text style={[styles.total, tabular]}>{inr(income)}</Text>
               </View>
               <View style={styles.divider} />
@@ -347,7 +379,7 @@ function StatusBanner({ show, finished }: { show: Slot; finished: boolean }) {
     return <Banner tone="success" title={t("Approved")} body={show.reason ? `This show didn't run: ${show.reason}` : "The office has accepted these figures, so they can't be changed."} />;
   }
   if (finished) return <Banner tone="neutral" title={t("Locked")} body="This movie has finished, so its shows can't be changed." />;
-  if (show.status === "SENT_BACK") return <Banner tone="danger" title={t("Office note")} body={show.note ?? "The office wants you to check this show."} />;
+  if (show.status === "SENT_BACK") return <Banner tone="danger" title={show.noteBy ? `${t("Office note")}: ${show.noteBy}` : t("Office note")} body={show.note ?? "The office wants you to check this show."} />;
   if (show.status === "SUBMITTED") {
     return <Banner tone="info" title={t("Entered")} body="Waiting for the office. You can still correct it until it's approved." />;
   }
@@ -360,6 +392,7 @@ function StatusBanner({ show, finished }: { show: Slot; finished: boolean }) {
 const styles = StyleSheet.create({
   head: { paddingHorizontal: space(4), paddingTop: space(4) },
   intro: { ...type.sub, marginHorizontal: space(4), marginTop: space(4), lineHeight: 19 },
+  warn: { ...type.sub, color: colors.danger, marginHorizontal: space(4), marginTop: space(2), lineHeight: 19 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   total: { ...type.largeTitle, fontSize: 26, letterSpacing: -0.65, color: colors.accentText },
   divider: { height: hairline, backgroundColor: colors.separator },

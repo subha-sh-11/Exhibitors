@@ -29,6 +29,8 @@ type AuthState = {
   requestCode: (phone: string) => Promise<string | undefined>;
   /** Step 2: checks the code and signs in. */
   verifyCode: (phone: string, code: string) => Promise<void>;
+  /** Or signs in with a username and password from the office. */
+  signIn: (username: string, password: string) => Promise<void>;
   /** Reloads the rep, their theatres and today's date. */
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -96,21 +98,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const requestCode = useCallback(async (phone: string) => (await api.requestCode(phone)).devCode, []);
 
-  const verifyCode = useCallback(
-    async (phone: string, code: string) => {
-      const { token } = await api.verifyCode(phone, code);
+  const enter = useCallback(
+    async (token: string) => {
       setAuthToken(token);
       await storage.set(token);
       start(await api.me());
     },
     [start],
   );
+  const verifyCode = useCallback(async (phone: string, code: string) => enter((await api.verifyCode(phone, code)).token), [enter]);
+  const signIn = useCallback(async (username: string, password: string) => enter((await api.signIn(username, password)).token), [enter]);
 
   const refresh = useCallback(async () => start(await api.me()), [start]);
 
   const value = useMemo(
-    () => ({ me, restoring, restoreError, restore, theatreId, setTheatreId, requestCode, verifyCode, refresh, signOut }),
-    [me, restoring, restoreError, restore, theatreId, requestCode, verifyCode, refresh, signOut],
+    () => ({ me, restoring, restoreError, restore, theatreId, setTheatreId, requestCode, verifyCode, signIn, refresh, signOut }),
+    [me, restoring, restoreError, restore, theatreId, requestCode, verifyCode, signIn, refresh, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

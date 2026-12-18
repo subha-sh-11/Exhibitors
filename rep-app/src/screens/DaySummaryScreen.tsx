@@ -12,7 +12,7 @@ import { useLoad } from "../useLoad";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** A day's shows and what they earned, for one movie or the whole theatre, and where the rep closes the day. */
+/** A day's shows and what they collected, for one movie or the whole theatre, and where the rep closes the day. */
 export default function DaySummaryScreen({ navigation, route }: ScreenProps<"DaySummary">) {
   const t = useT();
   const { theatreId, date, movieId } = route.params;
@@ -60,7 +60,7 @@ export default function DaySummaryScreen({ navigation, route }: ScreenProps<"Day
       <Card>
         <View style={styles.totalRow}>
           <Text style={type.sub}>
-            {t("Income")} · {plural(rows.filter((s) => !s.reason).length, "show", "shows")}
+            {t("Collected")} · {plural(rows.filter((s) => !s.reason).length, "show", "shows")}
           </Text>
           <Text style={[styles.total, tabular]}>{inr(totals.income)}</Text>
         </View>
@@ -91,6 +91,7 @@ export default function DaySummaryScreen({ navigation, route }: ScreenProps<"Day
                 <Text style={[type.caption, tabular]}>
                   {s.reason ??
                     [
+                      ["Tickets", s.ticketTotal],
                       ["Canteen", s.canteenTotal],
                       ["Parking", s.parkingTotal],
                       ["Other", s.otherTotal],

@@ -12,7 +12,7 @@ import type { TabProps } from "../navigation";
 import { tabular, type } from "../theme";
 import { useLoad } from "../useLoad";
 
-/** Today's report: every movie entered at each theatre. Each opens to its shows and what they earned. */
+/** Today's report: every movie entered at each theatre. Each opens to its shows and what they collected. */
 export default function ReportScreen({ navigation }: TabProps<"ReportTab">) {
   const t = useT();
   const { me, setTheatreId } = useAuth();
@@ -36,7 +36,7 @@ export default function ReportScreen({ navigation }: TabProps<"ReportTab">) {
 
   return (
     <Screen header={header} refreshing={refreshing} onRefresh={reload}>
-      <Section footer="What every movie's shows earned today from the canteen, parking and other income.">
+      <Section footer="What every movie's shows collected today: tickets, canteen, parking and other income.">
         {rows.map(({ theatre, date, closedAt, m }) => (
           <Row
             key={`${theatre.id}|${m.id}`}
