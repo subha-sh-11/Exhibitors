@@ -23,12 +23,15 @@ export default function BookingForm({
   booking,
   movieId = "",
   distributorId = "",
+  theatreId = "",
   onSaved,
   onCancel,
 }: {
   booking?: Booking;
   movieId?: string;
   distributorId?: string;
+  /** A theatre to start with, already ticked. */
+  theatreId?: string;
   onSaved: (detail: BookingDetail | null) => void;
   onCancel: () => void;
 }) {
@@ -50,7 +53,7 @@ export default function BookingForm({
     gstRate: terms ? String(terms.gstRate) : "18",
     note: booking?.note ?? "",
   });
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(theatreId ? [theatreId] : []));
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");

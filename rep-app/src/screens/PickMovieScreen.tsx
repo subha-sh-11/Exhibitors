@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Text, View } from "react-native";
 import { api } from "../api";
 import { IconTile } from "../components/bits";
@@ -10,7 +10,7 @@ import type { ScreenProps } from "../navigation";
 import { space, type } from "../theme";
 import { useLoad } from "../useLoad";
 
-/** Which movie this show was. Nothing is chosen ahead, so the rep picks it every time. */
+/** Which movie this show was, when more than one is running. With only one, it opens the show itself. */
 export default function PickMovieScreen({ navigation, route }: ScreenProps<"PickMovie">) {
   const t = useT();
   const { theatreId, date, screenId, slotKey, draft } = route.params;
@@ -20,8 +20,15 @@ export default function PickMovieScreen({ navigation, route }: ScreenProps<"Pick
     navigation.setOptions({ title: t("Select the movie") });
   }, [navigation, t]);
 
+  // Reached from Today or an extra show with only one movie running: nothing to choose.
+  const only = data?.movies.filter((m) => m.canEnter);
+  const onlyId = only?.length === 1 ? only[0].id : null;
+  useEffect(() => {
+    if (onlyId) navigation.replace("ShowEntry", { theatreId, movieId: onlyId, date, screenId, slotKey, draft });
+  }, [onlyId, navigation, theatreId, date, screenId, slotKey, draft]);
+
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
-  if (!data) return <Loading />;
+  if (!data || onlyId) return <Loading />;
 
   const screen = data.screens.find((s) => s.id === screenId);
   const slot = screen?.shows.find((s) => s.slotKey === slotKey);

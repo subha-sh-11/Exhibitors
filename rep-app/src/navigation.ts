@@ -15,7 +15,8 @@ export type RootStackParamList = {
   Login: undefined;
   Help: undefined;
   Tabs: NavigatorScreenParams<TabParamList>;
-  // Theatre → a screen's show times → the movie for that show → what it sold.
+  // Theatre → its screens (a multiplex) → a screen's show times → the movie, when more than one is
+  // running → what it sold.
   Theatre: { theatreId: string; date: string };
   ScreenShows: { theatreId: string; screenId: string; date: string };
   PickMovie: {
@@ -38,6 +39,18 @@ export type RootStackParamList = {
   // movieId shows one movie's day; without it, every movie at the theatre.
   DaySummary: { theatreId: string; date: string; movieId?: string };
 };
+
+/** A show time to open. draft is an extra show not saved yet. */
+type ShowTime = RootStackParamList["PickMovie"];
+
+/** Where a show time opens: with only one movie running, that's the movie, so there's nothing to choose. */
+export function showTarget(
+  show: ShowTime,
+  movies: { id: string; canEnter: boolean }[]
+): ["ShowEntry", RootStackParamList["ShowEntry"]] | ["PickMovie", ShowTime] {
+  const open = movies.filter((m) => m.canEnter);
+  return open.length === 1 ? ["ShowEntry", { ...show, movieId: open[0].id }] : ["PickMovie", show];
+}
 
 export type ScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
 

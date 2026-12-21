@@ -20,7 +20,7 @@ const TABS: { key: StatusTab; name: string; about: string }[] = [
     name: "Waiting for approval",
     about: "Check each show's numbers, then approve it. Approving locks the show, so the theatre can't change it. If something looks wrong, open it and send it back with a note.",
   },
-  { key: "sent_back", name: "Sent back", about: "The representative has the note and needs to correct these. They come back to Waiting once corrected." },
+  { key: "sent_back", name: "Sent back", about: "The theatre's manager has the note and needs to correct these. They come back to Waiting once corrected." },
   { key: "approved", name: "Approved", about: "Checked and locked. If you find a mistake later, open the show and send it back." },
 ];
 
@@ -33,7 +33,7 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
   const [theatre, setTheatre] = useState("");
   const [movie, setMovie] = useState("");
   const [tab, setTab] = useState<StatusTab>(() => TABS.find((t) => t.key === asked.status)?.key ?? "all");
-  const [by, setBy] = useState<GroupBy | "items">("day");
+  const [by, setBy] = useState<GroupBy | "items">("theatre");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const { data, error, loading, load } = useApi<{ shows: OfficeShow[]; truncated: boolean }>(
@@ -85,7 +85,8 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
           </>
         }
       >
-        Every show&apos;s tickets, canteen, parking and other income, as sent from the app. New ones appear here by themselves.
+        Every show&apos;s tickets, canteen, parking and other income, theatre by theatre, as their managers send them from the app. New ones appear here by
+        themselves.
       </PageHead>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -157,7 +158,7 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
       </div>
 
       <div className="max-w-full overflow-x-auto">
-        <Segmented value={by} options={[["day", "By day"], ["theatre", "By theatre"], ["movie", "By movie"], ["items", "Items sold"]]} onChange={setBy} />
+        <Segmented value={by} options={[["theatre", "By theatre"], ["day", "By day"], ["movie", "By movie"], ["items", "Items sold"]]} onChange={setBy} />
       </div>
 
       <div className={loading ? "opacity-60" : ""}>

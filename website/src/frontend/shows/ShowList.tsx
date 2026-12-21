@@ -11,17 +11,25 @@ import { isWaiting, overSeats, sum } from "./status";
 export type GroupBy = "day" | "theatre" | "movie";
 type Group = { key: string; name: string; place?: string; shows: OfficeShow[] };
 
+/** The newest day in a group. */
+const latest = (g: Group) => g.shows.reduce((d, s) => (s.date > d ? s.date : d), "");
+
 const byText = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 const KINDS = {
   day: { key: (s: OfficeShow) => s.date, name: (s: OfficeShow) => dayLabel(s.date), order: (a: Group, b: Group) => byText(b.key, a.key) },
-  theatre: { key: (s: OfficeShow) => s.theatreId, name: (s: OfficeShow) => s.theatreName, order: (a: Group, b: Group) => byText(a.name, b.name) },
+  // The theatre that sent most recently first.
+  theatre: {
+    key: (s: OfficeShow) => s.theatreId,
+    name: (s: OfficeShow) => s.theatreName,
+    order: (a: Group, b: Group) => byText(latest(b), latest(a)) || byText(a.name, b.name),
+  },
   movie: { key: (s: OfficeShow) => s.movieId, name: (s: OfficeShow) => s.movieName, order: (a: Group, b: Group) => byText(a.name, b.name) },
 };
 function groupsOf(shows: OfficeShow[], by: GroupBy): Group[] {
   const all = new Map<string, Group>();
   for (const s of shows) {
     const key = KINDS[by].key(s);
-    const g = all.get(key) ?? { key, name: KINDS[by].name(s), shows: [] };
+    const g = all.get(key) ?? { key, name: KINDS[by].name(s), place: by === "theatre" ? s.theatrePlace : undefined, shows: [] };
     g.shows.push(s);
     all.set(key, g);
   }
@@ -42,8 +50,11 @@ function screensOf(shows: OfficeShow[]): Group[] {
 const shows = (n: number) => `${count(n)} ${n === 1 ? "show" : "shows"}`;
 const amber = "text-amber-700 dark:text-amber-300";
 
+/** Who sent a theatre's shows, each name once. */
+const senders = (shows: OfficeShow[]) => [...new Set(shows.map((s) => s.enteredBy).filter(Boolean))].join(", ");
+
 /**
- * Shows in groups that open and close. By day, each day holds its theatres; by theatre or movie, each holds its days.
+ * Shows in groups that open and close. By theatre or movie, each holds its days; by day, each day holds its theatres.
  * The newest group starts open, and so does any with a show to approve.
  */
 export default function ShowList({
@@ -91,7 +102,9 @@ export default function ShowList({
                   <path d="M9 6l6 6-6 6" />
                 </svg>
                 <span className="text-base font-semibold text-strong">{g.name}</span>
+                {g.place && <span className="text-sm text-body">{g.place}</span>}
                 <span className="text-sm text-faint">{shows(g.shows.length)}</span>
+                {by === "theatre" && senders(g.shows) && <span className="text-sm text-faint">Sent by {senders(g.shows)}</span>}
                 {waiting > 0 && <span className={`text-sm font-medium ${amber}`}>{count(waiting)} waiting</span>}
                 {back > 0 && <span className="text-sm font-medium text-rose-700 dark:text-rose-300">{count(back)} sent back</span>}
                 <span className="ml-auto text-base font-semibold tabular-nums text-strong">{rs(sum(g.shows, (s) => s.income))}</span>

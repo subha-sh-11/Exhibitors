@@ -81,4 +81,5 @@ console.log(`Sample data is in: ${data.theatres.length} theatres, ${data.movies.
 
 Sign in with the password you set as ADMIN_PASSWORD:
   Website     ${[process.env.ADMIN_EMAIL || "admin@svf.in", ...data.app_users.map((u) => u.email.split("@")[0])].join(", ")}
-  Phone app   ${data.reps.map((r) => r.username).join(", ")} (tap "Use a password")`);
+  Phone app   ${data.reps.filter((r) => r.username).map((r) => r.username).join(", ")} (tap "Use a password")
+A theatre manager signs in on the phone app with ${data.reps.filter((r) => r.kind === "manager").map((r) => r.phone).join(", ")} and the code it shows.`);

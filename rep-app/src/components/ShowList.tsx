@@ -1,15 +1,15 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { StyleSheet, Text, View } from "react-native";
-import { isDone, type Slot } from "../api";
+import { isDone, type DayMovie, type Slot } from "../api";
 import { clock, inr } from "../format";
-import type { RootStackParamList } from "../navigation";
+import { showTarget, type RootStackParamList } from "../navigation";
 import { colors, hairline, space, tabular, type } from "../theme";
 import { StatusLabel } from "./bits";
 import { Row } from "./ui";
 
-/** A screen's show times. An empty one asks for the movie first; an entered one opens its figures. */
-export function ShowList({ theatreId, date, shows }: { theatreId: string; date: string; shows: Slot[] }) {
+/** A screen's show times. An entered one opens its figures. An empty one asks for the movie first, unless only one is running. */
+export function ShowList({ theatreId, date, shows, movies }: { theatreId: string; date: string; shows: Slot[]; movies: DayMovie[] }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   return (
     <>
@@ -35,10 +35,10 @@ export function ShowList({ theatreId, date, shows }: { theatreId: string; date: 
                 </View>
               </View>
             }
-            onPress={() =>
+            onPress={
               s.movieId
-                ? navigation.navigate("ShowEntry", { theatreId, movieId: s.movieId, date, screenId: s.screenId, slotKey: s.slotKey })
-                : navigation.navigate("PickMovie", { theatreId, date, screenId: s.screenId, slotKey: s.slotKey })
+                ? () => navigation.navigate("ShowEntry", { theatreId, movieId: s.movieId!, date, screenId: s.screenId, slotKey: s.slotKey })
+                : () => navigation.navigate(...showTarget({ theatreId, date, screenId: s.screenId, slotKey: s.slotKey }, movies))
             }
           />
         </View>

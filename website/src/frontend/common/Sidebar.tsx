@@ -93,6 +93,14 @@ const NAV: { title: string; items: Item[] }[] = [
         ),
       },
       {
+        href: "/admin/managers",
+        label: "Managers",
+        rights: ["run"],
+        icon: (
+          <path d="M11 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10v-1a6 6 0 0 1 6-6h3m2 4 2 2 4-4" />
+        ),
+      },
+      {
         href: "/admin/history",
         label: "Sign-ins",
         rights: ["team"],

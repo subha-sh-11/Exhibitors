@@ -2,12 +2,13 @@ import { ensureTables, query } from "@/backend/core/db";
 import { isClock } from "@/backend/core/input";
 import { pool } from "@/backend/core/pool";
 import { Problem } from "@/backend/core/problem";
+import { readCentresList, saveImported, warningsOf, type ImportResult } from "@/backend/theatre-import";
 import { EMPTY_LIST, MAX_LINES, readPriceList, STARTER_LIST, type PriceList } from "@/shared/lines";
+import { DEFAULT_TIMINGS, type Timing } from "@/shared/timings";
 
 // Theatres, their screens and timings, and the office's price lists.
 
 export type Screen = { id: string; name: string; seats: number };
-export type Timing = { key: string; label: string; time: string }; // time is HH:MM, 24-hour
 export type TheatreInfo = {
   id: string;
   name: string;
@@ -17,12 +18,7 @@ export type TheatreInfo = {
   screens: Screen[];
 };
 
-export const DEFAULT_TIMINGS: Timing[] = [
-  { key: "morning", label: "Morning show", time: "11:00" },
-  { key: "matinee", label: "Matinee", time: "14:00" },
-  { key: "first", label: "First show", time: "18:00" },
-  { key: "second", label: "Second show", time: "21:00" },
-];
+export { DEFAULT_TIMINGS, type Timing };
 
 const MAX_SCREENS = 40;
 const MAX_TIMINGS = 12;
@@ -36,7 +32,9 @@ type RawScreen = {
   id?: string;
   name?: string | null;
   hfa?: number | string | null;
-  slabs?: { aud?: number | string | null }[];
+  /** Full-house ticket money, from the centres list. */
+  hfc?: number | string | null;
+  slabs?: { rate?: number | string | null; aud?: number | string | null }[];
 };
 type TheatreRow = {
   id: number;
@@ -69,6 +67,52 @@ const COLUMNS = "id, theatre, centre, district, type, screens";
 
 export async function listTheatres(): Promise<TheatreInfo[]> {
   return (await query<TheatreRow>(`SELECT ${COLUMNS} FROM theatres ORDER BY district, centre, theatre, id`)).map(theatreOf);
+}
+
+/** A theatre as the Theatres page lists it: its number in the centres list, ticket prices and full house. */
+export type TheatreSummary = TheatreInfo & {
+  /** Its number in the centres list it was imported from. */
+  no: number | null;
+  seats: number;
+  /** Ticket money when every seat is sold at its class's rate. 0 when the classes' seats aren't known. */
+  fullHouse: number;
+  /** The usual ticket prices, highest first. */
+  tickets: { item: string; price: number | null }[];
+};
+
+type SummaryRow = TheatreRow & {
+  sno: number | null;
+  hfc_total: string | number | null;
+  tickets: { item?: string; price?: number | null }[] | null;
+  saved: boolean;
+};
+
+export async function listTheatreSummaries(): Promise<TheatreSummary[]> {
+  const rows = await query<SummaryRow>(
+    `SELECT t.id, t.sno, t.theatre, t.centre, t.district, t.type, t.screens, t.hfc_total,
+            e.prices -> 'tickets' AS tickets, e.theatre_id IS NOT NULL AS saved
+       FROM theatres t LEFT JOIN exhibitor_theatres e ON e.theatre_id = t.id::text
+      ORDER BY t.sno NULLS LAST, t.theatre, t.id`
+  );
+  return rows.map((r) => {
+    const t = theatreOf(r);
+    const byScreens = (r.screens ?? []).reduce(
+      (n, s) => n + (Number(s.hfc) || (s.slabs ?? []).reduce((m, x) => m + (Number(x.rate) || 0) * (Number(x.aud) || 0), 0)),
+      0
+    );
+    // A theatre whose prices were never saved starts from the starter list, which has none.
+    const tickets = (r.saved ? (r.tickets ?? []) : STARTER_LIST.tickets)
+      .map((x) => ({ item: String(x.item ?? ""), price: typeof x.price === "number" ? x.price : null }))
+      .filter((x) => x.item)
+      .sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
+    return {
+      ...t,
+      no: r.sno == null ? null : Number(r.sno),
+      seats: t.screens.reduce((n, s) => n + s.seats, 0),
+      fullHouse: Math.round(Number(r.hfc_total) || byScreens),
+      tickets,
+    };
+  });
 }
 
 export async function getTheatre(id: string): Promise<TheatreInfo> {
@@ -147,6 +191,57 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
 }
 
 // ---- A theatre's usual prices and timings ----
+
+// ---- Adding theatres from the distributors' centres list ----
+
+/** Biggest file the website takes. The centres list is about 1.5 MB. */
+export const MOST_IMPORT_BYTES = 15 * 1024 * 1024;
+
+export type ImportCheck = ImportResult & {
+  sheet: string;
+  sheets: string[];
+  /** Theatres in the file, each once. */
+  found: number;
+  duplicates: string[];
+  warnings: string[];
+  saved: boolean;
+};
+
+/** Reads a centres list and adds the theatres that aren't there yet. With save false, nothing is kept. */
+export async function importCentresList(
+  file: ArrayBuffer,
+  opts: { sheet?: string; firstDistrict?: string; save: boolean },
+  by: string
+): Promise<ImportCheck> {
+  if (file.byteLength > MOST_IMPORT_BYTES) throw new Problem("That file is too big for a centres list.");
+  let read;
+  try {
+    read = readCentresList(new Uint8Array(file), { sheet: opts.sheet || undefined, firstDistrict: text(opts.firstDistrict, 80) || "Hyderabad" });
+  } catch (e) {
+    throw new Problem(e instanceof Error && /sheet/i.test(e.message) ? e.message : "That file couldn't be read. Choose the centres list as .xls or .xlsx.");
+  }
+  await ensureTables();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await saveImported(client, read.theatres, { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, by });
+    await client.query(opts.save ? "COMMIT" : "ROLLBACK");
+    return {
+      ...result,
+      sheet: read.sheet,
+      sheets: read.sheets,
+      found: read.theatres.length,
+      duplicates: read.duplicates,
+      warnings: warningsOf(read.theatres),
+      saved: opts.save,
+    };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
 
 export type Setup = { prices: PriceList; timings: Timing[]; savedAt: number | null };
 

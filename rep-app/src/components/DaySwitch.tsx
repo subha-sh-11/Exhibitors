@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { colors, hairline, radius, space, type } from "../theme";
 
 /** How far back a missed show can be entered from here. Older days open from History. */
-const DAYS_BACK = 7;
+export const DAYS_BACK = 7;
 
 /**
  * The day on the screen, with ‹ › to go back a few days and forward to today. A late show often

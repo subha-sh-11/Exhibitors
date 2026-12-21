@@ -1,11 +1,13 @@
 import crypto from "crypto";
+import type { PoolClient } from "pg";
 import { hashPassword, verifyPassword } from "@/backend/access/passwords";
 import { ensureTables, query } from "@/backend/core/db";
 import { pool } from "@/backend/core/pool";
 import { Problem } from "@/backend/core/problem";
 import { MIN_PASSWORD } from "@/shared/sign-in";
 
-// Representatives, the theatres they cover, and signing in on the phone app.
+// Representatives and managers, the theatres they cover, and signing in on the phone app. Both sign
+// in the same way; a representative sends their theatres' shows, and a manager only looks at theirs.
 
 const COLORS = ["#6366f1", "#0ea5e9", "#14b8a6", "#f59e0b", "#ec4899", "#8b5cf6", "#ef4444", "#10b981", "#b47e2f", "#0891b2"];
 const CODE_MS = 5 * 60 * 1000;
@@ -14,6 +16,8 @@ const CODES_PER_WINDOW = 3;
 const MAX_TRIES = 5;
 const USERNAME = /^[a-z0-9._-]{3,40}$/;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+/** How long someone removed can be brought back. */
+const UNDO_MS = 60 * 60 * 1000;
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 // Phones match on their last 10 digits, however they were typed.
@@ -23,11 +27,14 @@ const phoneKey = (phone: unknown) =>
     .slice(-10);
 const PHONE_KEY = "right(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10)";
 
+export type Kind = "rep" | "manager";
+
 /** Who is signed in on the phone app. */
-export type RepInfo = { id: string; name: string; phone: string };
+export type RepInfo = { id: string; name: string; phone: string; kind: Kind };
 
 export type Rep = {
   id: string;
+  kind: Kind;
   name: string;
   phone: string;
   /** Set when they sign in with a password. Empty when they only use a code. */
@@ -42,6 +49,7 @@ export type Rep = {
 };
 type RepRow = {
   id: string;
+  kind: Kind;
   name: string;
   phone: string | null;
   username: string;
@@ -52,15 +60,21 @@ type RepRow = {
   theatres: string[];
 };
 
-export async function listReps(): Promise<Rep[]> {
+/** Representatives, or managers. */
+export async function listReps(kind: Kind = "rep"): Promise<Rep[]> {
   const rows = await query<RepRow>(
-    `SELECT r.id, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in,
-            COALESCE(ARRAY_AGG(a.theatre_id::text) FILTER (WHERE a.theatre_id IS NOT NULL), '{}') AS theatres
-       FROM reps r LEFT JOIN assignments a ON a.rep_id = r.id
-      GROUP BY r.id, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in ORDER BY r.name`
+    `SELECT r.id, r.kind, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in,
+            COALESCE(ARRAY_AGG(a.theatre_id) FILTER (WHERE a.theatre_id IS NOT NULL), '{}') AS theatres
+       FROM reps r
+       LEFT JOIN (SELECT rep_id, theatre_id::text AS theatre_id FROM assignments
+                  UNION ALL SELECT rep_id, theatre_id FROM manager_theatres) a ON a.rep_id = r.id
+      WHERE r.kind = $1
+      GROUP BY r.id, r.kind, r.name, r.phone, r.username, r.region, r.color, r.status, r.last_sign_in ORDER BY r.name`,
+    [kind]
   );
   return rows.map((r) => ({
     id: r.id,
+    kind: r.kind,
     name: r.name,
     phone: r.phone ?? "",
     username: r.username,
@@ -72,24 +86,30 @@ export async function listReps(): Promise<Rep[]> {
   }));
 }
 
-/** Adds a representative, or changes one. A theatre has one representative, so giving it to another moves it. */
-export async function saveRep(id: string | null, body: Record<string, unknown>): Promise<Rep> {
-  const before = id ? (await listReps()).find((r) => r.id === id) : undefined;
-  if (id && !before) throw new Problem("That representative doesn't exist.", 404);
+/** Adds a representative or manager, or changes one. A theatre has one representative, so giving it to
+ *  another moves it; it can have any number of managers. */
+export async function saveRep(id: string | null, body: Record<string, unknown>, kind: Kind = "rep"): Promise<Rep> {
+  const manager = kind === "manager";
+  const who = manager ? "manager" : "representative";
+  const before = id ? (await listReps(kind)).find((r) => r.id === id) : undefined;
+  if (id && !before) throw new Problem(`That ${who} doesn't exist.`, 404);
   const name = String(body.name ?? before?.name ?? "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
-  if (!name) throw new Problem("Enter the representative's name.");
+  if (!name) throw new Problem(`Enter the ${who}'s name.`);
   const phone = String(body.phone ?? before?.phone ?? "")
     .trim()
     .slice(0, 30);
   const key = phoneKey(phone);
   const active = typeof body.active === "boolean" ? body.active : (before?.active ?? true);
-  const username = String(body.username ?? before?.username ?? "")
-    .trim()
-    .toLowerCase();
-  const password = String(body.password ?? "");
+  // A manager signs in with their phone number and a code only.
+  const username = manager
+    ? ""
+    : String(body.username ?? before?.username ?? "")
+        .trim()
+        .toLowerCase();
+  const password = manager ? "" : String(body.password ?? "");
   if (username && !USERNAME.test(username)) throw new Problem("A username is 3 to 40 letters, numbers, dots or dashes, with no spaces.");
   if (password && !username) throw new Problem("Enter a username to go with the password.");
   if (username && !before?.username && !password) throw new Problem("Enter a password to go with the username.");
@@ -117,13 +137,13 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
     if (id) {
       await client.query(
         `UPDATE reps SET name=$2, phone=$3, region=$4, status=$5, username=$6, password_hash=COALESCE($7, password_hash),
-                wrong_tries = CASE WHEN $7::text IS NULL THEN wrong_tries ELSE 0 END WHERE id=$1`,
-        [repId, name, phone, region, status, username, hash]
+                wrong_tries = CASE WHEN $7::text IS NULL THEN wrong_tries ELSE 0 END WHERE id=$1 AND kind=$8`,
+        [repId, name, phone, region, status, username, hash, kind]
       );
     } else {
       await client.query(
-        "INSERT INTO reps (id, name, email, phone, region, color, status, username, password_hash) VALUES ($1,$2,'',$3,$4,$5,$6,$7,$8)",
-        [repId, name, phone, region, COLORS[crypto.randomInt(COLORS.length)], status, username, hash ?? ""]
+        "INSERT INTO reps (id, kind, name, email, phone, region, color, status, username, password_hash) VALUES ($1,$2,$3,'',$4,$5,$6,$7,$8,$9)",
+        [repId, kind, name, phone, region, COLORS[crypto.randomInt(COLORS.length)], status, username, hash ?? ""]
       );
     }
     if (theatreIds) {
@@ -131,8 +151,13 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
       if (known.rowCount !== theatreIds.length) {
         throw new Problem("One of those theatres doesn't exist any more. Refresh and try again.");
       }
-      await client.query("DELETE FROM assignments WHERE rep_id = $1 OR theatre_id::text = ANY($2)", [repId, theatreIds]);
-      for (const t of theatreIds) await client.query("INSERT INTO assignments (theatre_id, rep_id) VALUES ($1,$2)", [t, repId]);
+      if (manager) {
+        await client.query("DELETE FROM manager_theatres WHERE rep_id = $1", [repId]);
+        for (const t of theatreIds) await client.query("INSERT INTO manager_theatres (rep_id, theatre_id) VALUES ($1,$2)", [repId, t]);
+      } else {
+        await client.query("DELETE FROM assignments WHERE rep_id = $1 OR theatre_id::text = ANY($2)", [repId, theatreIds]);
+        for (const t of theatreIds) await client.query("INSERT INTO assignments (theatre_id, rep_id) VALUES ($1,$2)", [t, repId]);
+      }
     }
     // Switching a representative off signs their phone out, and so does a new password.
     if (!active || password) await client.query("DELETE FROM exhibitor_sessions WHERE rep_id = $1", [repId]);
@@ -143,29 +168,93 @@ export async function saveRep(id: string | null, body: Record<string, unknown>):
   } finally {
     client.release();
   }
-  return (await listReps()).find((r) => r.id === repId)!;
+  return (await listReps(kind)).find((r) => r.id === repId)!;
 }
 
 /** Gives one theatre to a representative, or to nobody. */
 export async function assignTheatre(theatreId: string, repId: string | null) {
-  if (repId && !(await query("SELECT 1 FROM reps WHERE id = $1", [repId])).length) {
+  if (repId && !(await query("SELECT 1 FROM reps WHERE id = $1 AND kind = 'rep'", [repId])).length) {
     throw new Problem("That representative doesn't exist.", 404);
   }
   await query("DELETE FROM assignments WHERE theatre_id::text = $1", [theatreId]);
   if (repId) await query("INSERT INTO assignments (theatre_id, rep_id) VALUES ($1,$2)", [theatreId, repId]);
 }
 
-/** Their past shows stay, with their name on them. */
-export async function deleteRep(id: string) {
-  await query("DELETE FROM exhibitor_sessions WHERE rep_id = $1", [id]);
-  await query("DELETE FROM assignments WHERE rep_id = $1", [id]);
-  await query("DELETE FROM reps WHERE id = $1", [id]);
+/** Runs work in one transaction, one change to representatives and managers at a time. */
+async function changeReps<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  await ensureTables();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(724013)");
+    const out = await work(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Signs them out and takes them off. Their past shows stay, with their name on them. What was
+ *  removed is kept for an hour, so restoreRep can undo it. */
+export async function deleteRep(id: string, kind: Kind = "rep") {
+  await changeReps(async (client) => {
+    const { rows } = await client.query("SELECT to_jsonb(r) AS person FROM reps r WHERE id = $1 AND kind = $2", [id, kind]);
+    if (!rows[0]) throw new Problem(`That ${kind === "manager" ? "manager" : "representative"} doesn't exist.`, 404);
+    const theatres = await client.query(`SELECT theatre_id::text AS id FROM ${kind === "manager" ? "manager_theatres" : "assignments"} WHERE rep_id = $1`, [id]);
+    const sessions = await client.query("SELECT COALESCE(jsonb_agg(to_jsonb(s)), '[]') AS list FROM exhibitor_sessions s WHERE rep_id = $1", [id]);
+    await client.query("DELETE FROM removed_reps WHERE removed_at < $1", [new Date(Date.now() - UNDO_MS)]);
+    await client.query(
+      `INSERT INTO removed_reps (id, person, theatres, sessions) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET person = EXCLUDED.person, theatres = EXCLUDED.theatres, sessions = EXCLUDED.sessions, removed_at = now()`,
+      [id, rows[0].person, theatres.rows.map((t) => t.id), JSON.stringify(sessions.rows[0].list)]
+    );
+    await client.query("DELETE FROM exhibitor_sessions WHERE rep_id = $1", [id]);
+    await client.query("DELETE FROM assignments WHERE rep_id = $1", [id]);
+    await client.query("DELETE FROM manager_theatres WHERE rep_id = $1", [id]);
+    await client.query("DELETE FROM reps WHERE id = $1", [id]);
+  });
+}
+
+/** Brings back someone removed in the last hour as they were: their theatres, and their phone still signed in. */
+export async function restoreRep(id: string, kind: Kind = "rep"): Promise<Rep> {
+  const who = kind === "manager" ? "manager" : "representative";
+  await changeReps(async (client) => {
+    const { rows } = await client.query<{ person: Record<string, string | null>; theatres: string[]; sessions: unknown[] }>(
+      "DELETE FROM removed_reps WHERE id = $1 AND person->>'kind' = $2 AND removed_at > $3 RETURNING person, theatres, sessions",
+      [id, kind, new Date(Date.now() - UNDO_MS)]
+    );
+    if (!rows[0]) throw new Problem(`It's too late to bring this ${who} back. Add them again instead.`, 404);
+    const { person, theatres, sessions } = rows[0];
+    // Someone may have been given their phone number or username since.
+    const key = phoneKey(person.phone);
+    const same = key ? await client.query(`SELECT name FROM reps WHERE ${PHONE_KEY} = $1`, [key]) : null;
+    if (same?.rows[0]) throw new Problem(`${same.rows[0].name} has ${person.name}'s phone number now, so they can't be brought back.`, 409);
+    const taken = person.username ? await client.query("SELECT name FROM reps WHERE username = $1", [person.username]) : null;
+    if (taken?.rows[0]) throw new Problem(`${taken.rows[0].name} has ${person.name}'s username now, so they can't be brought back.`, 409);
+    await client.query("INSERT INTO reps SELECT * FROM jsonb_populate_record(NULL::reps, $1)", [person]);
+    // Theatres deleted since are left out, and a theatre given to another representative stays theirs.
+    await client.query(
+      kind === "manager"
+        ? "INSERT INTO manager_theatres (rep_id, theatre_id) SELECT $1, t FROM unnest($2::text[]) t WHERE t IN (SELECT id::text FROM theatres) ON CONFLICT DO NOTHING"
+        : "INSERT INTO assignments (theatre_id, rep_id) SELECT t, $1 FROM unnest($2::text[]) t WHERE t IN (SELECT id::text FROM theatres) ON CONFLICT DO NOTHING",
+      [id, theatres]
+    );
+    await client.query(
+      "INSERT INTO exhibitor_sessions SELECT * FROM jsonb_populate_recordset(NULL::exhibitor_sessions, $1) WHERE expires_at > now() ON CONFLICT DO NOTHING",
+      [JSON.stringify(sessions)]
+    );
+  });
+  return (await listReps(kind)).find((r) => r.id === id)!;
 }
 
 // ---- Phone sign-in ----
 
 async function repByPhone(key: string): Promise<RepInfo> {
-  const rows = await query<RepInfo>(`SELECT id, name, phone FROM reps WHERE ${PHONE_KEY} = $1 AND status = 'approved'`, [key]);
+  const rows = await query<RepInfo>(`SELECT id, name, phone, kind FROM reps WHERE ${PHONE_KEY} = $1 AND status = 'approved'`, [key]);
   if (!rows.length) throw new Problem("This number isn't registered. Ask the office to add it under Team.");
   if (rows.length > 1) throw new Problem("This number is set for more than one person. Ask the office to fix it.");
   return rows[0];
@@ -273,7 +362,7 @@ export async function repFrom(req: Request): Promise<RepInfo> {
   const token = bearer(req);
   const [rep] = token
     ? await query<RepInfo>(
-        `SELECT r.id, r.name, r.phone FROM exhibitor_sessions s JOIN reps r ON r.id = s.rep_id
+        `SELECT r.id, r.name, r.phone, r.kind FROM exhibitor_sessions s JOIN reps r ON r.id = s.rep_id
           WHERE s.token_hash = $1 AND s.expires_at > now() AND r.status = 'approved'`,
         [sha256(token)]
       )

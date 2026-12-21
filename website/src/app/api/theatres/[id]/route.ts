@@ -1,7 +1,13 @@
-import { answer, readBody, requireRight } from "@/backend/http";
-import { saveTheatre } from "@/backend/theatres";
+import { answer, readBody, requireOffice, requireRight } from "@/backend/http";
+import { getTheatre, saveTheatre } from "@/backend/theatres";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+export const GET = (_req: Request, { params }: Ctx) =>
+  answer(async () => {
+    await requireOffice();
+    return { theatre: await getTheatre((await params).id) };
+  });
 
 export const PATCH = (req: Request, { params }: Ctx) =>
   answer(async () => {

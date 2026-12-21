@@ -9,7 +9,7 @@ import { type } from "../theme";
 const TOPICS: [string, string][] = [
   [
     "Your part, and the office's",
-    "You send each show from your theatres. A manager at the office checks it, then approves it or sends it back to you with a note. Once it's approved it can't be changed. The office also adds the movies, the usual prices and your theatres, so call them if one of those is wrong.",
+    "You send each show from your theatres. The office checks it, then approves it or sends it back to you with a note. Once it's approved it can't be changed. The office also adds the movies, the usual prices and your theatres, so call them if one of those is wrong.",
   ],
   [
     "After every show",

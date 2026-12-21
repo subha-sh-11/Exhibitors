@@ -17,6 +17,8 @@ export const TABLES = `
   ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_tries INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_at TIMESTAMPTZ;
   CREATE UNIQUE INDEX IF NOT EXISTS reps_username ON reps (username) WHERE username <> '';
+  -- A manager signs in on the phone app like a representative, but only looks at their theatres.
+  ALTER TABLE reps ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'rep';
   -- People who sign in to the website. office_role is one of those in roles.ts; with none, they can only look.
   CREATE TABLE IF NOT EXISTS app_users (
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT DEFAULT '',
@@ -28,6 +30,8 @@ export const TABLES = `
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
   CREATE TABLE IF NOT EXISTS exhibitor_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
   CREATE TABLE IF NOT EXISTS assignments (theatre_id TEXT PRIMARY KEY, rep_id TEXT NOT NULL);
+  -- A manager's theatres. Unlike a representative's, a theatre can have more than one manager.
+  CREATE TABLE IF NOT EXISTS manager_theatres (rep_id TEXT NOT NULL, theatre_id TEXT NOT NULL, PRIMARY KEY (rep_id, theatre_id));
   CREATE TABLE IF NOT EXISTS movies (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, release TEXT DEFAULT '',
     created_at BIGINT NOT NULL, owner_email TEXT
@@ -105,6 +109,11 @@ export const TABLES = `
   CREATE TABLE IF NOT EXISTS exhibitor_sessions (
     token_hash TEXT PRIMARY KEY, rep_id TEXT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  -- A representative or manager removed in the last hour, kept as they were so it can be undone.
+  CREATE TABLE IF NOT EXISTS removed_reps (
+    id TEXT PRIMARY KEY, person JSONB NOT NULL, theatres TEXT[] NOT NULL, sessions JSONB NOT NULL,
+    removed_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
   -- Who supplies the movies.

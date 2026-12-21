@@ -70,6 +70,11 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS }) {
   return <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${s.style}`}>{s.text}</span>;
 }
 
+/** A small warning tag in a list, such as No rep. */
+export const Flag = ({ children }: { children: string }) => (
+  <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{children}</span>
+);
+
 export function Label({ text, children }: { text: string; children: ReactNode }) {
   return (
     <label className="block">

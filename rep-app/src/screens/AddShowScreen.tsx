@@ -5,7 +5,7 @@ import { api } from "../api";
 import { Button, ErrorState, Loading, Row, Section } from "../components/ui";
 import { clock, parseClock } from "../format";
 import { useT } from "../i18n";
-import type { ScreenProps } from "../navigation";
+import { showTarget, type ScreenProps } from "../navigation";
 import { colors, focusRing, font, radius, space, type } from "../theme";
 import { useLoad } from "../useLoad";
 
@@ -49,20 +49,19 @@ export default function AddShowScreen({ navigation, route }: ScreenProps<"AddSho
   // Nothing is saved yet: the show is created when its figures are sent. The movie comes next.
   const next = () => {
     if (!picked || !parsed || !name.trim()) return;
-    navigation.replace("PickMovie", {
-      theatreId,
-      date,
-      screenId: picked,
-      slotKey: `extra-${Date.now().toString(36)}`,
-      draft: { label: name.trim(), time: parsed },
-    });
+    navigation.replace(
+      ...showTarget(
+        { theatreId, date, screenId: picked, slotKey: `extra-${Date.now().toString(36)}`, draft: { label: name.trim(), time: parsed } },
+        data.movies
+      )
+    );
   };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={{ paddingBottom: space(10) }} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
-          For a show beyond the usual timings, like a late-night or special screening. You&apos;ll select its movie and enter what it sold next.
+          For a show beyond the usual timings, like a late-night or special screening. Next you&apos;ll select its movie, if more than one is running, and enter what it sold.
         </Text>
 
         <Section title={t("Screen")}>

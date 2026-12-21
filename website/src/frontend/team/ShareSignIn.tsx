@@ -18,6 +18,21 @@ export const repMessage = (rep: Rep, theatres: string[], contact: Contact | null
   `\n4. When a show ends, tap it, choose the movie, and enter what sold. Then send it to the office.` +
   callUs(contact);
 
+/** Past this many theatres, the message names a few and the app lists the rest. */
+const NAMED_IN_MESSAGE = 10;
+
+export const managerMessage = (manager: Rep, theatres: string[], contact: Contact | null) =>
+  `Hello ${manager.name}, you can now enter your theatres' shows on Cine Exhibitors.` +
+  (theatres.length > NAMED_IN_MESSAGE
+    ? `\n\nYour ${theatres.length} theatres include ${theatres.slice(0, NAMED_IN_MESSAGE).join(", ")} and ${theatres.length - NAMED_IN_MESSAGE} more. The app lists them all.`
+    : theatres.length
+      ? `\n\nYour theatres: ${theatres.join(", ")}`
+      : "") +
+  `\n\n1. Open the Cine Exhibitors app on your phone.` +
+  `\n2. Sign in with this number: ${manager.phone}\n3. Type the 6-digit code.` +
+  `\n4. Tap a theatre, then a screen and a show, and enter what it sold. Send each show when it ends.` +
+  callUs(contact);
+
 export const officeMessage = (person: Person, password: string) =>
   `Hello ${person.name || "there"}, you can now sign in to Cine Exhibitors.` +
   `\n\nOpen: ${window.location.origin}/login\nEmail: ${person.email}\nPassword: ${password}` +

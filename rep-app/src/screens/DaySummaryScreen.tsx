@@ -109,7 +109,11 @@ export default function DaySummaryScreen({ navigation, route }: ScreenProps<"Day
       ) : null}
 
       {data.closedAt ? (
-        <Banner tone="success" title={t("Day closed")} body={`You closed this day on ${dateTime(data.closedAt)}. Changing a show opens it again.`} />
+        <Banner
+          tone="success"
+          title={t("Day closed")}
+          body={`Closed on ${dateTime(data.closedAt)}. Changing a show opens it again.`}
+        />
       ) : !data.movies.length ? (
         <Banner tone="info" title="No shows" body="No movie was running on this day." />
       ) : (

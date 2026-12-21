@@ -22,7 +22,7 @@ export default function ProfileScreen({ navigation }: TabProps<"ProfileTab">) {
       <View style={{ alignItems: "center", paddingTop: space(6), gap: space(1.5) }}>
         <Avatar name={me?.rep.name} size={72} />
         <Text style={[type.title, { marginTop: space(2) }]}>{me?.rep.name}</Text>
-        <Text style={type.sub}>{[t("Representative"), me?.rep.phone].filter(Boolean).join(" · ")}</Text>
+        <Text style={type.sub}>{[t(me?.rep.kind === "manager" ? "Manager" : "Representative"), me?.rep.phone].filter(Boolean).join(" · ")}</Text>
       </View>
 
       {me?.theatres.length ? (

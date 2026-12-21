@@ -86,7 +86,18 @@ export default function ShowEntryScreen({ navigation, route }: ScreenProps<"Show
       />
     );
   }
-  return <ShowForm navigation={navigation} params={route.params} movie={movie} show={show} seats={screen?.seats ?? 0} start={data.start} multiplex={data.day.multiplex} />;
+  return (
+    <ShowForm
+      navigation={navigation}
+      params={route.params}
+      movie={movie}
+      show={show}
+      seats={screen?.seats ?? 0}
+      start={data.start}
+      multiplex={data.day.multiplex}
+      otherMovies={data.day.movies.filter((m) => m.canEnter).length > 1}
+    />
+  );
 }
 
 function ShowForm({
@@ -97,6 +108,7 @@ function ShowForm({
   seats,
   start,
   multiplex,
+  otherMovies,
 }: {
   navigation: ScreenProps<"ShowEntry">["navigation"];
   params: ScreenProps<"ShowEntry">["route"]["params"];
@@ -106,6 +118,8 @@ function ShowForm({
   seats: number;
   start: ShowLines;
   multiplex: boolean;
+  /** Whether another movie is running, so an unsent show can be changed to it. */
+  otherMovies: boolean;
 }) {
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -329,7 +343,7 @@ function ShowForm({
                 <Text style={[styles.total, tabular]}>{inr(income)}</Text>
               </View>
               <View style={styles.divider} />
-              <Split totals={{ ...totals, income }} />
+              <Split totals={totals} />
             </Card>
 
             {locked ? null : (
@@ -344,12 +358,15 @@ function ShowForm({
                 />
                 <Button title={t("This show didn't run")} variant="plain" onPress={() => setDidntRun(true)} disabled={busy} />
                 {show.status === "OPEN" ? (
-                  <Button
-                    title={t("Change the movie")}
-                    variant="plain"
-                    onPress={() => navigation.replace("PickMovie", { theatreId, date, screenId, slotKey, draft: extra })}
-                    disabled={busy}
-                  />
+                  // With only one movie running there's nothing to change it to.
+                  otherMovies ? (
+                    <Button
+                      title={t("Change the movie")}
+                      variant="plain"
+                      onPress={() => navigation.replace("PickMovie", { theatreId, date, screenId, slotKey, draft: extra })}
+                      disabled={busy}
+                    />
+                  ) : null
                 ) : askClear ? (
                   <>
                     <Text style={styles.hint}>This removes {movie.name} from this show, so you can enter it again under the right movie.</Text>
@@ -379,7 +396,9 @@ function StatusBanner({ show, finished }: { show: Slot; finished: boolean }) {
     return <Banner tone="success" title={t("Approved")} body={show.reason ? `This show didn't run: ${show.reason}` : "The office has accepted these figures, so they can't be changed."} />;
   }
   if (finished) return <Banner tone="neutral" title={t("Locked")} body="This movie has finished, so its shows can't be changed." />;
-  if (show.status === "SENT_BACK") return <Banner tone="danger" title={show.noteBy ? `${t("Office note")}: ${show.noteBy}` : t("Office note")} body={show.note ?? "The office wants you to check this show."} />;
+  if (show.status === "SENT_BACK") {
+    return <Banner tone="danger" title={show.noteBy ? `${t("Office note")}: ${show.noteBy}` : t("Office note")} body={show.note ?? "The office wants you to check this show."} />;
+  }
   if (show.status === "SUBMITTED") {
     return <Banner tone="info" title={t("Entered")} body="Waiting for the office. You can still correct it until it's approved." />;
   }

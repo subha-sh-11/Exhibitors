@@ -17,15 +17,20 @@
 {"id": "u-bf45932e30", "name": "Viewer", "email": "viewer@svf.in", "phone": "", "created_at": 1797489411039, "office_role": "viewer"}
 ],
 "reps": [
-{"id": "rep-6c7ccdc91d", "name": "Representative", "color": "#10b981", "email": "", "phone": "", "region": "", "status": "approved", "role_id": null, "username": "representative"},
-{"id": "rep-e606286748", "name": "Representative 2", "color": "#f59e0b", "email": "", "phone": "", "region": "Hyderabad", "status": "approved", "role_id": null, "username": "representative2"},
-{"id": "rep-336ce654ae", "name": "Representative 3", "color": "#6366f1", "email": "", "phone": "", "region": "Nalgonda", "status": "approved", "role_id": null, "username": "representative3"}
+{"id": "rep-6c7ccdc91d", "kind": "rep", "name": "Representative", "color": "#10b981", "email": "", "phone": "", "region": "", "status": "approved", "role_id": null, "username": "representative"},
+{"id": "rep-e606286748", "kind": "rep", "name": "Representative 2", "color": "#f59e0b", "email": "", "phone": "", "region": "Hyderabad", "status": "approved", "role_id": null, "username": "representative2"},
+{"id": "rep-336ce654ae", "kind": "rep", "name": "Representative 3", "color": "#6366f1", "email": "", "phone": "", "region": "Nalgonda", "status": "approved", "role_id": null, "username": "representative3"},
+{"id": "rep-mgr-sample1", "kind": "manager", "name": "Theatre Manager", "color": "#0ea5e9", "email": "", "phone": "9000000001", "region": "", "status": "approved", "role_id": null, "username": ""}
 ],
 "assignments": [
 {"rep_id": "rep-6c7ccdc91d", "theatre_id": "1"},
 {"rep_id": "rep-6c7ccdc91d", "theatre_id": "2"},
 {"rep_id": "rep-e606286748", "theatre_id": "3"},
 {"rep_id": "rep-336ce654ae", "theatre_id": "4"}
+],
+"manager_theatres": [
+{"rep_id": "rep-mgr-sample1", "theatre_id": "1"},
+{"rep_id": "rep-mgr-sample1", "theatre_id": "3"}
 ],
 "exhibitor_settings": [
 

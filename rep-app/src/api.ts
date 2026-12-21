@@ -84,7 +84,8 @@ const send = (method: "POST" | "PUT" | "DELETE", body: unknown): RequestInit => 
 
 export type TheatreRef = { id: string; name: string; station: string; area: string };
 export type Me = {
-  rep: { id: string; name: string; phone: string };
+  /** A theatre manager signs in with a code; a representative can also use a password. Both send their theatres' shows. */
+  rep: { id: string; name: string; phone: string; kind: "rep" | "manager" };
   company: string;
   /** Today's date in India, from the server. */
   today: string;
@@ -101,8 +102,14 @@ export type ItemLine = { item: string; price: number | null; qty: number | null 
 export type ParkingLine = { type: string; rate: number | null; vehicles: number | null; slots: number | null };
 /** What one show sold. For tickets, item is the seat class and the price includes GST. other is anything else the theatre charges for. */
 export type ShowLines = { tickets: ItemLine[]; canteen: ItemLine[]; parking: ParkingLine[]; other: ItemLine[] };
-/** income is everything the show collected. */
-export type Totals = { ticketTotal: number; canteenTotal: number; parkingTotal: number; otherTotal: number; income: number };
+/** income is everything the show collected. ticketTotal includes GST, and ticketGst is the GST in it. */
+export type Totals = { ticketTotal: number; ticketGst: number; canteenTotal: number; parkingTotal: number; otherTotal: number; income: number };
+
+/**
+ * A theatre's tickets in the week the movies there are in, up to the day shown. Gross is what the
+ * tickets sold for, nett that less GST. numbers are the weeks running, such as [2], or [1, 5] for two movies.
+ */
+export type WeekFigures = { gross: number; nett: number; from: string; numbers: number[] };
 
 /** A show time on a screen. The movie is null until the rep picks one. */
 export type Slot = ShowLines &
@@ -154,6 +161,8 @@ export type DayView = {
   theatre: TheatreRef;
   /** When the rep said every show at this theatre was in. */
   closedAt: string | null;
+  /** Null with no movie playing, and from an older server. */
+  week?: WeekFigures | null;
   screens: DayScreen[];
   movies: DayMovie[];
   upcoming: Upcoming[];
@@ -182,13 +191,18 @@ export type SentBackShow = ShowRef & { movieId: string; movieName: string; note:
 
 export type TodayOverview = {
   today: string;
+  /** The day shown: today, or the one asked for. An older server leaves it out. */
+  date?: string;
   /** Sent back by the office, from any day. */
   sentBack: SentBackShow[];
-  /** Started today and not entered yet. */
+  /** Started on the day and not entered yet. */
   toEnter: (ShowRef & { time: string | null })[];
   theatres: (Totals & {
     theatre: TheatreRef;
     date: string;
+    /** Tickets sold: the audience. */
+    tickets?: number;
+    week?: WeekFigures | null;
     /** Movies the rep can enter today. */
     running: number;
     /** Show times today, across every screen. */
@@ -233,7 +247,8 @@ export const api = {
   signIn: (username: string, password: string) => request<{ token: string }>("/auth/sign-in", send("POST", { username, password })),
   signOut: () => request<{ ok: true }>("/auth/sign-out", send("POST", {})),
   me: () => request<Me>("/me"),
-  today: () => request<TodayOverview>("/today"),
+  /** Today at every theatre, or another day. */
+  today: (date?: string) => request<TodayOverview>(date ? `/today?date=${date}` : "/today"),
   day: (theatreId: string, date: string) => request<DayView>(`/theatres/${theatreId}/day?date=${date}`),
   /** What a new show of this movie starts with: the theatre's items at their latest prices, with no counts. */
   lines: (theatreId: string, movieId: string) =>
@@ -256,10 +271,29 @@ export const sumOf = (list: Totals[]): Totals =>
   list.reduce(
     (n, s) => ({
       ticketTotal: n.ticketTotal + s.ticketTotal,
+      // An older server doesn't send it.
+      ticketGst: n.ticketGst + (s.ticketGst ?? 0),
       canteenTotal: n.canteenTotal + s.canteenTotal,
       parkingTotal: n.parkingTotal + s.parkingTotal,
       otherTotal: n.otherTotal + s.otherTotal,
       income: n.income + s.income,
     }),
-    { ticketTotal: 0, canteenTotal: 0, parkingTotal: 0, otherTotal: 0, income: 0 },
+    { ticketTotal: 0, ticketGst: 0, canteenTotal: 0, parkingTotal: 0, otherTotal: 0, income: 0 },
   );
+
+/** Tickets sold across these shows: the audience. */
+export const audienceOf = (shows: Pick<ShowLines, "tickets">[]) =>
+  shows.reduce((n, s) => n + s.tickets.reduce((m, l) => m + (Number(l.qty) || 0), 0), 0);
+
+/** Several theatres' weeks as one: their figures added up, from the earliest first day. Null if any is missing. */
+export function weekLine(weeks: (WeekFigures | null | undefined)[]): WeekFigures | null {
+  const list = weeks.filter((w): w is WeekFigures => !!w);
+  if (!list.length || list.length < weeks.length) return null;
+  const add = (pick: (w: WeekFigures) => number) => Math.round(list.reduce((n, w) => n + pick(w), 0) * 100) / 100;
+  return {
+    gross: add((w) => w.gross),
+    nett: add((w) => w.nett),
+    from: list.map((w) => w.from).sort()[0],
+    numbers: [...new Set(list.flatMap((w) => w.numbers))].sort((a, b) => a - b),
+  };
+}

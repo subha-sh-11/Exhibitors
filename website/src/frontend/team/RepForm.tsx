@@ -6,6 +6,7 @@ import type { TheatreInfo } from "@/backend/theatres";
 import { api, messageOf } from "@/frontend/common/api";
 import { field, Label, Notice, primary, secondary } from "@/frontend/common/ui";
 import { MIN_PASSWORD } from "@/shared/sign-in";
+import TheatreChecklist from "./TheatreChecklist";
 
 /** Adds a representative, or changes one, and chooses their theatres. */
 export default function RepForm({
@@ -24,12 +25,10 @@ export default function RepForm({
 }) {
   const [form, setForm] = useState({ name: rep?.name ?? "", phone: rep?.phone ?? "", region: rep?.region ?? "", username: rep?.username ?? "", password: "" });
   const [mine, setMine] = useState(() => new Set(rep?.theatreIds));
-  const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const holder = (id: string) => reps.find((r) => r.id !== rep?.id && r.theatreIds.includes(id));
-  const found = theatres.filter((t) => `${t.name} ${t.centre} ${t.district}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -69,53 +68,21 @@ export default function RepForm({
         )}
       </div>
 
-      <div>
-        <p className="mb-1 text-xs font-medium text-faint">Theatres ({mine.size} chosen)</p>
-        {theatres.length === 0 ? (
-          <p className="text-sm text-faint">No theatres yet. Add them under Theatres, then choose them here.</p>
-        ) : (
-          <div className="max-w-xl rounded-md border border-line">
-            {theatres.length > 8 && (
-              <input
-                aria-label="Search theatres"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search theatres"
-                className="w-full border-b border-line bg-transparent px-3 py-2 text-sm text-body outline-none"
-              />
-            )}
-            <div className="max-h-56 overflow-y-auto p-1">
-              {found.map((t) => {
-                const other = holder(t.id);
-                return (
-                  <label key={t.id} className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-muted">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-brand-600"
-                      checked={mine.has(t.id)}
-                      onChange={() =>
-                        setMine((now) => {
-                          const next = new Set(now);
-                          if (!next.delete(t.id)) next.add(t.id);
-                          return next;
-                        })
-                      }
-                    />
-                    <span className="min-w-0 flex-1 truncate text-strong">
-                      {t.name} <span className="text-faint">{t.centre}</span>
-                    </span>
-                    {other && (
-                      <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">
-                        {mine.has(t.id) ? `Moves from ${other.name}` : `With ${other.name}`}
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+      <TheatreChecklist
+        theatres={theatres}
+        chosen={mine}
+        onChange={setMine}
+        note={(t) => {
+          const other = holder(t.id);
+          return (
+            other && (
+              <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">
+                {mine.has(t.id) ? `Moves from ${other.name}` : `With ${other.name}`}
+              </span>
+            )
+          );
+        }}
+      />
 
       {problem && <Notice tone="error">{problem}</Notice>}
       <div className="flex gap-2">

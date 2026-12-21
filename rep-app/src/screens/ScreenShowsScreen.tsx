@@ -36,8 +36,15 @@ export default function ScreenShowsScreen({ navigation, route }: ScreenProps<"Sc
         <Text style={[type.sub, { marginTop: space(1) }]}>{longDate(fromDay(date))}</Text>
       </View>
 
-      <Section title={t("Shows")} footer="Tap a show and select the movie that played. Leave a show empty if nothing played.">
-        <ShowList theatreId={theatreId} date={date} shows={screen.shows} />
+      <Section
+        title={t("Shows")}
+        footer={
+          data.movies.filter((m) => m.canEnter).length > 1
+            ? "Tap a show and select the movie that played. Leave a show empty if nothing played."
+            : "Tap a show to enter what it sold. Leave a show empty if nothing played."
+        }
+      >
+        <ShowList theatreId={theatreId} date={date} shows={screen.shows} movies={data.movies} />
       </Section>
 
       {data.movies.some((m) => m.canEnter) ? (

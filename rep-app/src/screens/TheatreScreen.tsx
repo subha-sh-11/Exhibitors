@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { api, isDone, sumOf } from "../api";
+import { api, audienceOf, isDone, sumOf } from "../api";
 import { Banner, IconTile, SummaryCard } from "../components/bits";
 import { DaySwitch } from "../components/DaySwitch";
 import { Screen } from "../components/Screen";
@@ -12,7 +12,7 @@ import type { ScreenProps } from "../navigation";
 import { colors, space, tabular, type } from "../theme";
 import { useLoad } from "../useLoad";
 
-/** One theatre on one day: its screens. A theatre with one screen goes straight to its show times. */
+/** One theatre on one day. A multiplex lists its screens; a single-screen theatre goes straight to its show times. */
 export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatre">) {
   const t = useT();
   const { theatreId } = route.params;
@@ -41,6 +41,8 @@ export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatr
   const sentBack = slots.filter((s) => s.status === "SENT_BACK");
   const isToday = date === data.today;
   const oneScreen = data.screens.length === 1 ? data.screens[0] : null;
+  // A multiplex always starts from its screens, even with one set up so far.
+  const showTimes = data.multiplex ? null : oneScreen;
 
   return (
     <Screen refreshing={refreshing} onRefresh={reload}>
@@ -50,12 +52,24 @@ export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatr
       {days}
 
       {data.movies.length ? (
-        <SummaryCard totals={sumOf(slots)} done={slots.filter((s) => isDone(s.status)).length} total={slots.length} />
+        <SummaryCard
+          date={date}
+          isToday={isToday}
+          totals={sumOf(slots)}
+          audience={audienceOf(slots)}
+          week={data.week}
+          done={slots.filter((s) => isDone(s.status)).length}
+          total={slots.length}
+        />
       ) : (
         <Banner
           tone="neutral"
           title={isToday ? "No movie is running today" : "No movie was running on this day"}
-          body={data.upcoming.length ? "A movie is on its way. You'll enter its shows once it opens." : "When the office adds a movie, it shows up here."}
+          body={
+            data.upcoming.length
+              ? "A movie is on its way. You'll enter its shows once it opens."
+              : "When the office adds a movie, it shows up here."
+          }
         />
       )}
 
@@ -70,9 +84,9 @@ export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatr
 
       {!data.screens.length ? (
         <Banner tone="neutral" title="No screens set up" body="Ask the office to add this theatre's screens." />
-      ) : !data.movies.length ? null : oneScreen ? (
-        <Section title={oneScreen.seats ? `${oneScreen.name} · ${t("{n} seats", { n: count(oneScreen.seats) })}` : oneScreen.name}>
-          <ShowList theatreId={theatreId} date={date} shows={oneScreen.shows} />
+      ) : !data.movies.length ? null : showTimes ? (
+        <Section title={showTimes.seats ? `${showTimes.name} · ${t("{n} seats", { n: count(showTimes.seats) })}` : showTimes.name}>
+          <ShowList theatreId={theatreId} date={date} shows={showTimes.shows} movies={data.movies} />
         </Section>
       ) : (
         <Section title={t("Screens")}>
@@ -102,7 +116,13 @@ export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatr
       )}
 
       {data.movies.length ? (
-        <Section footer={data.closedAt ? "You've closed this day. Changing or adding a show opens it again." : "When every show is in, close the day."}>
+        <Section
+          footer={
+            data.closedAt
+                ? "You've closed this day. Changing or adding a show opens it again."
+                : "When every show is in, close the day."
+          }
+        >
           {canEnter && data.screens.length ? (
             <Row left={<IconTile name="add" />} title={t("Add an extra show")} onPress={() => navigation.navigate("AddShow", { theatreId, date })} />
           ) : null}

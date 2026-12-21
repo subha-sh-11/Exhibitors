@@ -27,11 +27,27 @@ payments. 13 shows are waiting for approval and 1 is sent back, so each role has
 |---|---|---|
 | Website | `admin`, `manager`, `accountant`, `viewer` | Your own `ADMIN_PASSWORD` |
 | Phone app, with "Use a password" | `representative`, `representative2`, `representative3` | Your own `ADMIN_PASSWORD` |
+| Phone app, as a theatre manager | Mobile number `9000000001`, then the code | With `REP_DEV_CODES=true`, the app shows the code |
 
 - The shows are from 4 to 16 December 2026. If a page looks empty, choose those dates.
 - It only fills an empty database. `npm run sample-data -- --reset` **deletes everything in the database** and loads it
   again. It only works on a database on your own computer.
 - It's for trying things out. Don't load it into the database the business uses.
+
+### Adding the theatres from the centres list
+
+On the Theatres page, **Import from Excel** reads the newest sheet of the centres list, says what it would add, and
+adds it when you press Add. From the command line, `npm run import-theatres -- "<the .xls file>" --check` does the
+same check, and without `--check` it adds them. A theatre already there, by name and centre, is left as it is, so
+importing again is safe.
+
+- Each theatre gets its screens, seats, classes and ticket rates. The file's first list is multiplexes, even one with a
+  single screen so far; the second is single screens.
+- The file has rates but no class names, so they're named highest first: Recliner, Premium, Classic, Economy and
+  Budget at a multiplex, and Balcony, First class, Second class and Third class at a single screen.
+- `--sheet "<name>"` reads another sheet. The list starts in Hyderabad until a `DIST :` row; `--first-district` changes that.
+- It lists the theatres that are in the file twice and rows it left out, such as a "MORNING SHOWS" price.
+- The spreadsheet stays on your computer: `.xls` and `.xlsx` files are kept out of git.
 
 ## Where things go
 
@@ -73,17 +89,17 @@ The Shows page is in `admin/canteen-parking`, its address from before tickets we
 ## Set it up
 
 1. **Theatres**: add each theatre, its screens, usual prices (seat classes too), parking spaces and show timings.
-2. **Team**: add a representative for each theatre, with the phone number they'll sign in with. Add the number they
-   call for help too.
+2. **Managers**: add each theatre manager with the mobile number they'll sign in with, and give them their theatres.
+   On **Team**, add the number they call for help.
 3. **Movies**: add the movie with its release date. Set its own prices where they differ from the usual ones.
 4. **Distributors**: add who supplies the movie.
 5. **Bookings**: choose the distributor, movie, theatres, dates and terms.
 6. **Bank**: add each account with its opening balance, and link the theatres whose collections go into it.
 
-Representatives can then sign in on the app and enter shows. They arrive under **Shows** to
+Managers can then sign in on the app and enter shows. They arrive under **Shows**, theatre by theatre, to
 approve or send back, and the open page picks up new ones every minute.
 
-A movie with no booking can be entered at every theatre. Once it has one, representatives can enter it
+A movie with no booking can be entered at every theatre. Once it has one, managers can enter it
 only at its booked theatres, on the booked days.
 
 ## Who does what
@@ -95,9 +111,14 @@ only at its booked theatres, on the booked days.
 | Accountant | Website | Pays distributors, enters DCR figures, keeps the bank. Sees bookings but can't change them. |
 | View only | Website | Sees the dashboard, shows and movies. |
 | Representative | Phone app | Sends each show from their own theatres. |
+| Theatre manager | Phone app | Sends each show from the theatres given to them on the Managers page. |
 
-A show goes from the representative to whoever approves it, and back with a note if something's wrong. The note
-is at the top of the representative's Today screen, whichever day the show was. On the website, the dashboard
+A theatre can have any number of theatre managers, and each of them can enter its shows. Theatre managers sign in
+with their mobile number and a code, and aren't the website's Manager role. The Theatres page shows each theatre's
+managers; representatives, from Team, still work as before.
+
+A show goes from the theatre manager or representative to whoever approves it, and back with a note if something's
+wrong. The note is at the top of their Today screen, whichever day the show was. On the website, the dashboard
 lists what's waiting for the person signed in.
 
 The roles and their rights are in `src/shared/roles.ts`. Each route asks for a right with `requireRight`, and the

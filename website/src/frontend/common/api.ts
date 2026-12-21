@@ -7,12 +7,14 @@ const CHANGED = "office-changed";
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 
 /** Calls one of our own routes. Throws an Error whose message can be shown as it is. */
+/** A FormData body, such as a file, goes as it is. Anything else goes as JSON. */
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const form = init?.body instanceof FormData;
   const res = await fetch(path, {
     method: init?.method ?? "GET",
     cache: "no-store",
-    headers: init?.body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    headers: init?.body === undefined || form ? undefined : { "Content-Type": "application/json" },
+    body: init?.body === undefined ? undefined : form ? (init.body as FormData) : JSON.stringify(init.body),
   }).catch(() => {
     throw new Error(OFFLINE);
   });
@@ -30,7 +32,8 @@ export const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Some
 
 /**
  * Loads a route when the page opens and whenever its path changes. A null path loads nothing.
- * With every, it also loads quietly again after that many milliseconds while the page is in view, and after anything is saved.
+ * With every, it also loads quietly again after that many milliseconds while the page is in view, after anything is saved,
+ * and when the tab comes back into view.
  */
 export function useApi<T>(path: string | null, every = 0) {
   const [data, setData] = useState<T | null>(null);
@@ -78,9 +81,12 @@ export function useApi<T>(path: string | null, every = 0) {
     };
     const timer = setInterval(again, every);
     window.addEventListener(CHANGED, again);
+    // Coming back to the tab, such as from the phone app in another one, shows what was sent meanwhile.
+    document.addEventListener("visibilitychange", again);
     return () => {
       clearInterval(timer);
       window.removeEventListener(CHANGED, again);
+      document.removeEventListener("visibilitychange", again);
     };
   }, [path, every]);
 

@@ -8,11 +8,11 @@ import { useApi } from "@/frontend/common/api";
 import { useCan } from "@/frontend/common/OfficeRole";
 import { card, field, Notice, PageHead, primary } from "@/frontend/common/ui";
 
-/** ?movie= or ?distributor= opens the form with that one already chosen. */
-export default function BookingsPage({ searchParams }: { searchParams: Promise<{ movie?: string; distributor?: string }> }) {
+/** ?movie=, ?distributor= or ?theatre= opens the form with that one already chosen. */
+export default function BookingsPage({ searchParams }: { searchParams: Promise<{ movie?: string; distributor?: string; theatre?: string }> }) {
   const asked = use(searchParams);
   const runs = useCan("run");
-  const [adding, setAdding] = useState(!!(asked.movie || asked.distributor));
+  const [adding, setAdding] = useState(!!(asked.movie || asked.distributor || asked.theatre));
   const [search, setSearch] = useState("");
   const { data, error, loading, load } = useApi<{ bookings: Booking[] }>("/api/bookings");
   const all = data?.bookings ?? [];
@@ -30,6 +30,7 @@ export default function BookingsPage({ searchParams }: { searchParams: Promise<{
           <BookingForm
             movieId={asked.movie}
             distributorId={asked.distributor}
+            theatreId={asked.theatre}
             onCancel={() => setAdding(false)}
             onSaved={() => {
               setAdding(false);

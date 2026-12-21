@@ -1,3 +1,10 @@
 test-database/
 Cine-Distribution-PRD-Detailed.pdf
 backups/
+
+# Business spreadsheets stay on this PC: the repo is public.
+*.xls
+*.xlsx
+
+# Left over from before the website moved to website/. Its .env.local holds secrets.
+cine-exhibitor/

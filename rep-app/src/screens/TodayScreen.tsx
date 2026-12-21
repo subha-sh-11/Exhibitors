@@ -1,28 +1,61 @@
-import { Text, View } from "react-native";
-import { api, sumOf } from "../api";
+import { Ionicons } from "@expo/vector-icons";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { api, sumOf, weekLine } from "../api";
 import { useOffice } from "../support";
 import { useAuth } from "../auth";
 import { Banner, IconTile, SummaryCard } from "../components/bits";
+import { DAYS_BACK } from "../components/DaySwitch";
 import { LangToggle } from "../components/Pickers";
 import { HeaderOnly, Screen } from "../components/Screen";
 import { TabHeader } from "../components/TabHeader";
 import { Button, Empty, ErrorState, Loading, Row, Section } from "../components/ui";
-import { clock, fromDay, inr, longDate, shortDay } from "../format";
+import { clock, daysBetween, fromDay, inr, longDate, shiftDay, shortDay, weekdayDay } from "../format";
 import { useT } from "../i18n";
 import type { TabProps } from "../navigation";
-import { colors, space, tabular, type } from "../theme";
+import { colors, radius, space, tabular, type } from "../theme";
 import { useLoad } from "../useLoad";
 
 const MOST_TO_ENTER = 4;
 
-/** Today: what to fix, what to enter next, then the rep's theatres. */
+/** Today: what to fix, what to enter next, then the manager's theatres. The arrows go to the days before. */
 export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
   const t = useT();
   const { me, setTheatreId } = useAuth();
   const office = useOffice();
-  const { data, error, refreshing, reload } = useLoad(() => api.today(), me?.rep.id ?? "");
+  // Null for today; else the day the arrows went back to.
+  const [day, setDay] = useState<string | null>(null);
+  const repId = me?.rep.id ?? "";
+  const { data, error, refreshing, reload } = useLoad(() => api.today(day ?? undefined), day ? `${repId}|${day}` : repId);
 
-  const header = <TabHeader overline={data ? longDate(fromDay(data.today)) : undefined} title={t("Today")} right={<LangToggle />} />;
+  // The day on screen. An older server only ever sends today.
+  const shown = data ? (data.date ?? data.today) : null;
+  const isToday = !!data && shown === data.today;
+  const ago = data && shown ? daysBetween(shown, data.today) : 0;
+  const goTo = (next: string) => setDay(data && next === data.today ? null : next);
+
+  const header = (
+    <TabHeader
+      overline={shown ? longDate(fromDay(shown)) : undefined}
+      title={isToday || !shown ? t("Today") : weekdayDay(shown)}
+      right={<LangToggle />}
+    />
+  );
+  const dayNav =
+    data && shown ? (
+      <View style={styles.dayNav}>
+        <Arrow icon="chevron-back" label={t("Previous day")} off={ago >= DAYS_BACK} onPress={() => goTo(shiftDay(shown, -1))} />
+        <View style={{ flex: 1, alignItems: "center" }}>
+          <Text style={type.strong}>{isToday ? t("Today") : ago === 1 ? t("Yesterday") : weekdayDay(shown)}</Text>
+          {!isToday ? (
+            <Pressable onPress={() => setDay(null)} hitSlop={8} accessibilityRole="button">
+              <Text style={[type.caption, { color: colors.accentText }]}>{t("Back to today")}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Arrow icon="chevron-forward" label={t("Next day")} off={isToday} onPress={() => goTo(shiftDay(shown, 1))} />
+      </View>
+    ) : null;
 
   if (error && !data) return <HeaderOnly header={header}><ErrorState message={error} onRetry={reload} /></HeaderOnly>;
   if (!data) return <HeaderOnly header={header}><Loading /></HeaderOnly>;
@@ -39,19 +72,27 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
     );
   }
 
+  const date = shown ?? data.today;
   const manyTheatres = data.theatres.length > 1;
   const { sentBack: toFix, toEnter } = data;
   const open = data.theatres.filter((x) => x.running || x.movies.length);
 
   return (
     <Screen header={header} refreshing={refreshing} onRefresh={reload}>
+      {dayNav}
       {open.length ? (
         <SummaryCard
+          date={date}
+          isToday={isToday}
           totals={sumOf(open)}
+          audience={open.reduce((n, x) => n + (x.tickets ?? 0), 0)}
+          week={weekLine(open.map((x) => x.week))}
           done={open.reduce((n, x) => n + x.done, 0)}
           total={open.reduce((n, x) => n + x.slots, 0)}
         />
-      ) : null}
+      ) : (
+        <Banner tone="neutral" title={isToday ? "No movie is running today" : "No movie was running on this day"} />
+      )}
 
       {toFix.length ? (
         <Section title={t("Fix these first")}>
@@ -97,7 +138,11 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
         </Section>
       ) : open.length && !toFix.length ? (
         <View style={{ marginTop: space(5) }}>
-          <Banner tone="success" title={t("You're up to date")} body="Every show that has started is entered. The next one shows here when it starts." />
+          <Banner
+            tone="success"
+            title={t("You're up to date")}
+            body={isToday ? "Every show that has started is entered. The next one shows here when it starts." : "Every show on this day is entered."}
+          />
         </View>
       ) : null}
 
@@ -127,7 +172,7 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
               right={active ? <Text style={[type.strong, tabular]}>{inr(income)}</Text> : undefined}
               onPress={() => {
                 setTheatreId(theatre.id);
-                navigation.navigate("Theatre", { theatreId: theatre.id, date: data.today });
+                navigation.navigate("Theatre", { theatreId: theatre.id, date });
               }}
             />
           );
@@ -136,3 +181,38 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
     </Screen>
   );
 }
+
+function Arrow({ icon, label, off, onPress }: { icon: "chevron-back" | "chevron-forward"; label: string; off: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      hitSlop={8}
+      style={({ pressed }) => [styles.arrow, pressed && { backgroundColor: colors.surface2 }, off && { opacity: 0.35 }]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={20} color={colors.accentText} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  dayNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(2),
+    marginHorizontal: space(4),
+    marginTop: space(4),
+  },
+  arrow: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

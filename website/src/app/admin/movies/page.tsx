@@ -16,7 +16,7 @@ export default function MoviesPage() {
   /** "new", or the id of the movie being edited. */
   const [open, setOpen] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const { data, error, loading, load } = useApi<{ movies: MovieWithIncome[] }>("/api/movies");
+  const { data, error, loading, load } = useApi<{ movies: MovieWithIncome[] }>("/api/movies", 30_000);
   const all = data?.movies ?? [];
   const editing = all.find((m) => m.id === open);
   const movies = all.filter((m) => `${m.name} ${m.language}`.toLowerCase().includes(search.trim().toLowerCase()));

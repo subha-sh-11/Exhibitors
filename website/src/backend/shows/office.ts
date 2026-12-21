@@ -77,8 +77,10 @@ export async function officeToday() {
   const today = todayInIndia();
   const [theatres, covered, closed, entered] = await Promise.all([
     listTheatres(),
+    // A manager or a representative who can sign in enters its shows.
     query<{ id: string }>(
-      "SELECT a.theatre_id::text AS id FROM assignments a JOIN reps r ON r.id = a.rep_id AND r.status = 'approved'"
+      `SELECT a.theatre_id::text AS id FROM assignments a JOIN reps r ON r.id = a.rep_id AND r.status = 'approved'
+       UNION SELECT m.theatre_id FROM manager_theatres m JOIN reps r ON r.id = m.rep_id AND r.status = 'approved'`
     ),
     query<{ id: string }>("SELECT theatre_id AS id FROM exhibitor_days WHERE date = $1", [today]),
     query<{ id: string }>("SELECT DISTINCT theatre_id AS id FROM exhibitor_shows WHERE date = $1", [today]),
@@ -91,11 +93,12 @@ export async function officeToday() {
 }
 export type Today = Awaited<ReturnType<typeof officeToday>>;
 
-/** Shows between two dates, newest first, with every line. Only those who approve get the representative's number. */
+/** Shows between two dates, newest first, with every line. Only those who approve get the number of whoever sent it. */
 export async function officeShows(filter: ShowFilter, withPhones: boolean) {
   const { where, args } = whereOf(filter);
-  const rows = await query<ShowRow & { theatre_name: string | null }>(
-    `SELECT ${SHOW}, t.theatre AS theatre_name FROM ${SHOW_FROM}
+  const rows = await query<ShowRow & { theatre_name: string | null; theatre_place: string | null }>(
+    `SELECT ${SHOW}, t.theatre AS theatre_name, concat_ws(', ', nullif(t.centre, ''), nullif(t.district, '')) AS theatre_place
+       FROM ${SHOW_FROM}
        LEFT JOIN theatres t ON t.id::text = s.theatre_id
       ${where}
       ORDER BY s.date DESC, theatre_name, s.screen_name, s.time LIMIT ${MAX_SHOWS + 1}`,
@@ -111,6 +114,8 @@ export async function officeShows(filter: ShowFilter, withPhones: boolean) {
       timeReason: r.time_reason,
       theatreId: r.theatre_id,
       theatreName: r.theatre_name ?? "",
+      /** Where it is: its centre and district. */
+      theatrePlace: r.theatre_place ?? "",
       screenName: r.screen_name,
       seats: r.seats,
       movieId: r.movie_id,
@@ -128,7 +133,7 @@ export async function officeShows(filter: ShowFilter, withPhones: boolean) {
 }
 export type OfficeShow = Awaited<ReturnType<typeof officeShows>>["shows"][number];
 
-/** Approves shows, or sends them back to the rep with a note. */
+/** Approves shows, or sends them back to the theatre with a note. */
 export async function decideShows(body: Record<string, unknown>, by: string): Promise<{ changed: number }> {
   const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string").slice(0, MAX_SHOWS) : [];
   if (!ids.length) throw new Problem("Choose at least one show.");
@@ -142,11 +147,20 @@ export async function decideShows(body: Record<string, unknown>, by: string): Pr
   }
   if (body.action === "send_back") {
     const note = words(body.note, 300);
-    if (!note) throw new Problem("Write a note so the representative knows what to correct.");
+    if (!note) throw new Problem("Write a note so the theatre knows what to correct.");
     const rows = await query(
       `UPDATE exhibitor_shows SET status = 'SENT_BACK', decided_by = $2, note = $3
         WHERE id = ANY($1) AND status IN ('SUBMITTED', 'DID_NOT_RUN', 'APPROVED') RETURNING id`,
       [ids, by, note]
+    );
+    return { changed: rows.length };
+  }
+  // Approved shows waiting again, so the office can correct them.
+  if (body.action === "reopen") {
+    const rows = await query(
+      `UPDATE exhibitor_shows SET status = CASE WHEN reason IS NULL THEN 'SUBMITTED' ELSE 'DID_NOT_RUN' END, decided_by = NULL, note = NULL
+        WHERE id = ANY($1) AND status = 'APPROVED' RETURNING id`,
+      [ids]
     );
     return { changed: rows.length };
   }

@@ -1,10 +1,11 @@
 import { answer, readBody, requireOffice, requireRight } from "@/backend/http";
-import { listTheatres, saveTheatre } from "@/backend/theatres";
+import { listTheatreSummaries, listTheatres, saveTheatre } from "@/backend/theatres";
 
-export const GET = () =>
+/** ?summary adds what the Theatres page shows: list numbers, ticket prices and full house. */
+export const GET = (req: Request) =>
   answer(async () => {
     await requireOffice();
-    return { theatres: await listTheatres() };
+    return { theatres: new URL(req.url).searchParams.has("summary") ? await listTheatreSummaries() : await listTheatres() };
   });
 
 export const POST = (req: Request) =>
