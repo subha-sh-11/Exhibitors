@@ -6,12 +6,10 @@ import { useState } from "react";
 import type { MovieWithIncome } from "@/backend/movies";
 import { useApi } from "@/frontend/common/api";
 import { count, dayLabel, rs } from "@/frontend/common/format";
-import { useCan } from "@/frontend/common/OfficeRole";
 import { card, field, Notice, openLink, openRow, PageHead, primary, secondary, td, tdRight, th, thRight } from "@/frontend/common/ui";
 import MovieForm, { STATUS_NAMES } from "@/frontend/movies/MovieForm";
 
 export default function MoviesPage() {
-  const runs = useCan("run");
   const router = useRouter();
   /** "new", or the id of the movie being edited. */
   const [open, setOpen] = useState<string | null>(null);
@@ -25,9 +23,9 @@ export default function MoviesPage() {
     <div className="space-y-5">
       <PageHead
         title="Movies"
-        actions={runs && open !== "new" && <button onClick={() => setOpen("new")} className={primary}>Add movie</button>}
+        actions={open !== "new" && <button onClick={() => setOpen("new")} className={primary}>Add movie</button>}
       >
-        Each movie has its own ticket, canteen, parking and other prices. Representatives see a movie in the app from its release date.
+        What each movie collected at your theatres. Managers see a movie in the app from its release date.
       </PageHead>
       {open === "new" && (
         <div className={`${card} p-4`}>
@@ -65,14 +63,14 @@ export default function MoviesPage() {
               <th className={thRight}>Parking</th>
               <th className={thRight}>Other</th>
               <th className={thRight}>Collected</th>
-              {runs && <th className={th} aria-label="Edit" />}
+              <th className={th} aria-label="Edit" />
             </tr>
           </thead>
           <tbody>
             {movies.length === 0 && (
               <tr>
                 <td colSpan={9} className="px-4 py-8 text-center text-sm text-faint">
-                  {loading ? "Loading…" : search ? "No movie matches that search." : runs ? "No movies yet. Add the first one." : "No movies yet."}
+                  {loading ? "Loading…" : search ? "No movie matches that search." : "No movies yet. Add the first one."}
                 </td>
               </tr>
             )}
@@ -92,11 +90,9 @@ export default function MoviesPage() {
                 <td className={tdRight}>{rs(m.parkingTotal)}</td>
                 <td className={tdRight}>{rs(m.otherTotal)}</td>
                 <td className={`${tdRight} font-semibold text-strong`}>{rs(m.income)}</td>
-                {runs && (
-                  <td className="py-2 pr-4 text-right">
-                    <button aria-label={`Edit ${m.name}`} onClick={() => setOpen(m.id)} className={`relative z-10 !px-2.5 !py-1.5 ${secondary}`}>Edit</button>
-                  </td>
-                )}
+                <td className="py-2 pr-4 text-right">
+                  <button aria-label={`Edit ${m.name}`} onClick={() => setOpen(m.id)} className={`relative z-10 !px-2.5 !py-1.5 ${secondary}`}>Edit</button>
+                </td>
               </tr>
             ))}
           </tbody>

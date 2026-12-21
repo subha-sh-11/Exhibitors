@@ -8,7 +8,6 @@ import type { Summary } from "@/backend/shows/office";
 import type { TheatreInfo } from "@/backend/theatres";
 import { useApi } from "@/frontend/common/api";
 import { count, dayLabel, rs } from "@/frontend/common/format";
-import { useCan } from "@/frontend/common/OfficeRole";
 import { CHART, Metric, Notice, PageHead } from "@/frontend/common/ui";
 import IncomeTable from "@/frontend/dashboard/IncomeTable";
 import { MovieBookings, MoviePrices } from "@/frontend/movies/MovieSections";
@@ -25,8 +24,6 @@ function dayName(day: string, releaseOn: string | null) {
 export default function MovieTheatrePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { id, theatreId } = useParams<{ id: string; theatreId: string }>();
   const { date } = use(searchParams);
-  const runs = useCan("run");
-  const deals = useCan("run", "money");
   const { data: movieData, error } = useApi<{ movie: MovieInfo }>(`/api/movies/${id}`);
   const { data: theatreData, error: theatreError } = useApi<{ theatre: TheatreInfo }>(`/api/theatres/${encodeURIComponent(theatreId)}`);
   const { data: summary } = useApi<Summary>(`/api/summary?movieId=${encodeURIComponent(id)}&theatreId=${encodeURIComponent(theatreId)}`, 30_000);
@@ -67,8 +64,8 @@ export default function MovieTheatrePage({ searchParams }: { searchParams: Promi
         </div>
       )}
 
-      {deals && <MovieBookings movieId={id} theatreId={theatreId} otherIncome={t ? round2(t.income - t.ticketTotal) : 0} />}
-      {runs && <MoviePrices movie={movie} theatreId={theatreId} />}
+      <MovieBookings movieId={id} theatreId={theatreId} otherIncome={t ? round2(t.income - t.ticketTotal) : 0} />
+      <MoviePrices movie={movie} theatreId={theatreId} />
 
       {summary && (
         <IncomeTable

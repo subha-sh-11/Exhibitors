@@ -1,11 +1,11 @@
 import crypto from "crypto";
+import type { PoolClient } from "pg";
 import { todayInIndia } from "@/backend/core/days";
 import { changeMoney, query } from "@/backend/core/db";
 import { isoDate, readMoney, words } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
 import { PAYMENT_MODES } from "@/shared/deals";
 import { round2 } from "@/shared/money";
-import { checkAccount } from "./bank";
 import { listBookings, logMoney, type Booking } from "./bookings";
 
 // Distributors, what each is owed, and what they've been paid.
@@ -22,6 +22,8 @@ export type Distributor = {
   note: string;
   /** Switched off, nothing new can be booked from them. */
   active: boolean;
+  /** Deleted: out of the lists, with their bookings and payments kept. */
+  removed: boolean;
 };
 
 /**
@@ -41,11 +43,11 @@ export type Payment = {
   mode: string;
   reference: string;
   note: string;
-  accountName: string;
   cancelled: { by: string; reason: string } | null;
 };
 
-const COLUMNS = "id, name, contact, phone, email, area, gstin, pan, note, active";
+const FIELDS = "id, name, contact, phone, email, area, gstin, pan, note, active";
+const COLUMNS = `${FIELDS}, removed_at IS NOT NULL AS removed`;
 
 type PaymentRow = {
   id: string;
@@ -58,7 +60,6 @@ type PaymentRow = {
   mode: string;
   reference: string;
   note: string;
-  account: string | null;
   cancelled_at: Date | null;
   cancelled_by: string | null;
   cancel_reason: string | null;
@@ -67,8 +68,8 @@ type PaymentRow = {
 async function listPayments(distributorId?: string): Promise<Payment[]> {
   const rows = await query<PaymentRow>(
     `SELECT p.id, p.distributor_id, p.booking_id, p.direction, p.date::text AS day, p.amount, p.tds, p.mode, p.reference, p.note,
-            p.cancelled_at, p.cancelled_by, p.cancel_reason, a.name AS account
-       FROM exhibitor_distributor_payments p LEFT JOIN exhibitor_bank_accounts a ON a.id = p.account_id
+            p.cancelled_at, p.cancelled_by, p.cancel_reason
+       FROM exhibitor_distributor_payments p
       ${distributorId ? "WHERE p.distributor_id = $1" : ""} ORDER BY p.date, p.created_at`,
     distributorId ? [distributorId] : []
   );
@@ -83,7 +84,6 @@ async function listPayments(distributorId?: string): Promise<Payment[]> {
     mode: r.mode,
     reference: r.reference,
     note: r.note,
-    accountName: r.account ?? "",
     cancelled: r.cancelled_at ? { by: r.cancelled_by ?? "", reason: r.cancel_reason ?? "" } : null,
   }));
 }
@@ -98,7 +98,7 @@ function accountOf(bookings: Booking[], payments: Payment[]): Account {
 
 export async function listDistributors() {
   const [rows, bookings, payments] = await Promise.all([
-    query<Distributor>(`SELECT ${COLUMNS} FROM exhibitor_distributors ORDER BY active DESC, lower(name)`),
+    query<Distributor>(`SELECT ${COLUMNS} FROM exhibitor_distributors WHERE removed_at IS NULL ORDER BY active DESC, lower(name)`),
     listBookings(),
     listPayments(),
   ]);
@@ -158,7 +158,7 @@ function statementOf(bookings: Booking[], payments: Payment[]): StatementLine[] 
       key: p.id,
       date: p.date,
       text: p.direction === "paid" ? "Payment" : "Paid back by the distributor",
-      detail: [p.mode, p.accountName, p.reference, p.bookingId ? `for ${names.get(p.bookingId) ?? "a booking"}` : "", p.note].filter(Boolean).join(", "),
+      detail: [p.mode, p.reference, p.bookingId ? `for ${names.get(p.bookingId) ?? "a booking"}` : "", p.note].filter(Boolean).join(", "),
       bookingId: p.bookingId,
       owed: p.direction === "received" ? p.amount : 0,
       paid: p.direction === "paid" ? p.amount : 0,
@@ -195,8 +195,14 @@ export async function getDistributor(id: string) {
 }
 export type DistributorDetail = Awaited<ReturnType<typeof getDistributor>>;
 
+async function checkName(client: PoolClient, name: string, id: string) {
+  const same = await client.query("SELECT 1 FROM exhibitor_distributors WHERE lower(name) = lower($1) AND id <> $2 AND removed_at IS NULL", [name, id]);
+  if (same.rowCount) throw new Problem(`There's already a distributor called ${name}.`, 409);
+}
+
 export async function saveDistributor(id: string | null, body: Record<string, unknown>): Promise<Distributor> {
   const before = id ? await findDistributor(id) : null;
+  if (before?.removed) throw new Problem("This distributor has been deleted. Bring them back first.", 409);
   const pick = (key: keyof Distributor, max: number) => words(key in body ? body[key] : before?.[key], max);
   const name = pick("name", 120);
   if (!name) throw new Problem("Enter the distributor's name.");
@@ -216,27 +222,33 @@ export async function saveDistributor(id: string | null, body: Record<string, un
     key, name, pick("contact", 80), pick("phone", 30), pick("email", 120), pick("area", 80), gstin, pan, pick("note", 500), active,
   ];
   await changeMoney(async (client) => {
-    const same = await client.query("SELECT 1 FROM exhibitor_distributors WHERE lower(name) = lower($1) AND id <> $2", [name, key]);
-    if (same.rowCount) throw new Problem("There's already a distributor with this name.", 409);
+    await checkName(client, name, key);
     await client.query(
       id
         ? `UPDATE exhibitor_distributors SET name=$2, contact=$3, phone=$4, email=$5, area=$6, gstin=$7, pan=$8, note=$9, active=$10 WHERE id=$1`
-        : `INSERT INTO exhibitor_distributors (${COLUMNS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        : `INSERT INTO exhibitor_distributors (${FIELDS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       values
     );
   });
   return findDistributor(key);
 }
 
-/** One with bookings or payments stays, so its account does too. It can be switched off instead. */
-export async function deleteDistributor(id: string) {
+/** What's deleted, newest first, as the Distributors page lists it. */
+export async function deletedDistributors() {
+  const rows = await query<{ id: string; name: string; area: string; contact: string; at: Date }>(
+    "SELECT id, name, area, contact, removed_at AS at FROM exhibitor_distributors WHERE removed_at IS NOT NULL ORDER BY removed_at DESC"
+  );
+  return rows.map((r) => ({ id: r.id, name: r.name, detail: [r.area, r.contact].filter(Boolean).join(", "), at: r.at.toISOString() }));
+}
+
+/** Takes a distributor out of the lists, or brings them back. Their bookings, statement and payments are kept. */
+export async function setDistributorDeleted(id: string, deleted: boolean, by: string) {
+  const d = await findDistributor(id);
+  if (d.removed === deleted) return;
   await changeMoney(async (client) => {
-    for (const table of ["exhibitor_bookings", "exhibitor_distributor_payments"]) {
-      if ((await client.query(`SELECT 1 FROM ${table} WHERE distributor_id = $1 LIMIT 1`, [id])).rowCount) {
-        throw new Problem("This distributor has bookings or payments, so they can't be deleted. Switch them off instead.", 409);
-      }
-    }
-    await client.query("DELETE FROM exhibitor_distributors WHERE id = $1", [id]);
+    if (!deleted) await checkName(client, d.name, id);
+    await client.query(`UPDATE exhibitor_distributors SET removed_at = ${deleted ? "now()" : "NULL"} WHERE id = $1`, [id]);
+    await logMoney(client, id, deleted ? "Deleted the distributor" : "Brought the distributor back", by);
   });
 }
 
@@ -252,13 +264,11 @@ export async function addPayment(distributorId: string, body: Record<string, unk
   if (!PAYMENT_MODES.includes(mode)) throw new Problem("Choose how it was paid.");
   const reference = words(body.reference, 80);
   const bookingId = body.bookingId ? String(body.bookingId) : null;
-  const accountId = body.accountId && amount ? String(body.accountId) : null;
   await changeMoney(async (client) => {
     if (bookingId) {
       const own = await client.query("SELECT 1 FROM exhibitor_bookings WHERE id = $1 AND distributor_id = $2", [bookingId, distributorId]);
       if (!own.rowCount) throw new Problem("That booking isn't from this distributor.");
     }
-    const account = accountId ? await checkAccount(client, accountId, date) : null;
     // The same bank reference twice is nearly always one payment entered twice.
     if (reference) {
       const same = await client.query(
@@ -269,15 +279,15 @@ export async function addPayment(distributorId: string, body: Record<string, unk
       if (same.rows[0]) throw new Problem(`Reference ${reference} is already on the payment of ${same.rows[0].date}.`, 409);
     }
     await client.query(
-      `INSERT INTO exhibitor_distributor_payments (id, distributor_id, booking_id, direction, date, amount, tds, mode, reference, note, created_by, account_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `INSERT INTO exhibitor_distributor_payments (id, distributor_id, booking_id, direction, date, amount, tds, mode, reference, note, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [
         "pay-" + crypto.randomBytes(6).toString("hex"), distributorId, bookingId, direction, date, amount, tds, mode, reference,
-        words(body.note, 300), by, accountId,
+        words(body.note, 300), by,
       ]
     );
     const what = `${direction === "paid" ? "Paid" : "Received back"} ${amount.toFixed(2)}${tds ? `, TDS ${tds.toFixed(2)}` : ""}`;
-    await logMoney(client, distributorId, `${what} on ${date}, ${[mode, reference, account?.name].filter(Boolean).join(", ")}`, by);
+    await logMoney(client, distributorId, `${what} on ${date}, ${[mode, reference].filter(Boolean).join(", ")}`, by);
   });
   return getDistributor(distributorId);
 }

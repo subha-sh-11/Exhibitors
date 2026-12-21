@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Rep } from "@/backend/reps";
+import type { Manager } from "@/backend/managers";
 import type { Setup, TheatreInfo, TheatreSummary, Timing } from "@/backend/theatres";
 import { api, messageOf, useApi } from "@/frontend/common/api";
 import Drawer, { Panel } from "@/frontend/common/Drawer";
 import { count, rs } from "@/frontend/common/format";
 import PriceEditor, { bodyOf, draftOf, type PriceDraft } from "@/frontend/common/PriceEditor";
-import { field, Label, Notice, primary, RemoveButton, secondary } from "@/frontend/common/ui";
+import { USUAL_MC } from "@/shared/gst";
+import { REGIONS } from "@/shared/regions";
+import { danger, field, Label, Notice, primary, RemoveButton, secondary } from "@/frontend/common/ui";
 
 const FORM = "theatre-form";
 
@@ -35,18 +37,23 @@ export function NewTheatreDrawer({ onClose, onSaved }: { onClose: () => void; on
   );
 }
 
-/** One theatre: what it is, its managers, and its usual prices and show times. */
+/** One theatre: what it is, its managers, and its usual ticket prices and show times. */
 export function TheatreDrawer({
   theatre,
   managers,
+  startEditing = false,
   onClose,
   onChanged,
+  onDelete,
 }: {
   theatre: TheatreSummary;
-  managers: Rep[];
+  managers: Manager[];
+  /** Opens with its name, place and screens ready to change. */
+  startEditing?: boolean;
   onClose: () => void;
   /** After a change to the theatre or its managers. */
   onChanged: () => Promise<unknown>;
+  onDelete: () => void;
 }) {
   const path = `/api/theatres/${theatre.id}/setup`;
   const { data, setData, error } = useApi<Setup>(path);
@@ -54,7 +61,7 @@ export function TheatreDrawer({
   const [timings, setTimings] = useState<Timing[]>([]);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [moving, setMoving] = useState(false);
   const mine = managers.filter((m) => m.theatreIds.includes(theatre.id));
@@ -77,7 +84,7 @@ export function TheatreDrawer({
   };
 
   /** Gives this theatre to a manager, or takes it from them. Their other theatres stay. */
-  async function setManager(m: Rep, on: boolean) {
+  async function setManager(m: Manager, on: boolean) {
     setMessage(null);
     setMoving(true);
     try {
@@ -113,10 +120,10 @@ export function TheatreDrawer({
     <Drawer
       wide
       label={theatre.name}
-      eyebrow={[theatre.type === "multiplex" ? "Multiplex" : "Single screen", theatre.district].filter(Boolean).join(" · ")}
+      eyebrow={[theatre.region, theatre.type === "multiplex" ? "Multiplex" : "Single screen"].filter(Boolean).join(" · ")}
       title={theatre.name}
       sub={[
-        theatre.centre,
+        [theatre.centre, theatre.district].filter(Boolean).join(", "),
         `${theatre.screens.length} ${theatre.screens.length === 1 ? "screen" : "screens"}`,
         theatre.seats ? `${count(theatre.seats)} seats` : null,
         theatre.fullHouse ? `full house ${rs(theatre.fullHouse)}` : null,
@@ -124,6 +131,7 @@ export function TheatreDrawer({
         .filter(Boolean)
         .join(" · ")}
       onClose={close}
+      action={!editing && <button type="button" onClick={() => setEditing(true)} className={secondary}>Edit theatre</button>}
       footer={
         <>
           <button onClick={save} disabled={busy || !draft || (!changed && data?.savedAt !== null)} className={primary}>
@@ -131,10 +139,11 @@ export function TheatreDrawer({
           </button>
           <button type="button" onClick={close} className={secondary}>Close</button>
           {message && <span className={`text-sm ${message.tone === "ok" ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600"}`}>{message.text}</span>}
+          <button type="button" onClick={onDelete} className={`${danger} ml-auto`}>Delete theatre</button>
         </>
       }
     >
-      <Panel title="Screens" note={editing ? undefined : "Name, place and seats"}>
+      <Panel title={editing ? "Edit theatre" : "Screens"}>
         {editing ? (
           <TheatreForm
             theatre={theatre}
@@ -145,17 +154,14 @@ export function TheatreDrawer({
             }}
           />
         ) : (
-          <>
-            <ul className="divide-y divide-line text-sm">
-              {theatre.screens.map((s) => (
-                <li key={s.id} className="flex justify-between py-1.5">
-                  <span className="text-strong">{s.name}</span>
-                  <span className="tabular-nums text-faint">{s.seats ? `${count(s.seats)} seats` : "Seats not set"}</span>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => setEditing(true)} className={`${secondary} mt-3`}>Edit theatre</button>
-          </>
+          <ul className="divide-y divide-line text-sm">
+            {theatre.screens.map((s) => (
+              <li key={s.id} className="flex justify-between py-1.5">
+                <span className="text-strong">{s.name}</span>
+                <span className="tabular-nums text-faint">{s.seats ? `${count(s.seats)} seats` : "Seats not set"}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
 
@@ -166,7 +172,7 @@ export function TheatreDrawer({
               <li key={m.id} className="flex items-center justify-between gap-3 py-1">
                 <span className="min-w-0 truncate">
                   <span className="font-medium text-strong">{m.name}</span>
-                  <span className="ml-2 tabular-nums text-faint">{m.phone}</span>
+                  <span className="ml-2 tabular-nums text-faint">{m.phone || m.username}</span>
                   {!m.active && <span className="ml-2 text-faint">· switched off</span>}
                 </span>
                 <RemoveButton label={`Take ${theatre.name} from ${m.name}`} onClick={() => !moving && setManager(m, false)} />
@@ -207,16 +213,15 @@ export function TheatreDrawer({
       ) : (
         <>
           <div>
-            <h3 className="text-base font-semibold text-strong">Usual prices</h3>
+            <h3 className="text-base font-semibold text-strong">Usual ticket prices</h3>
             <p className="mt-0.5 text-sm text-faint">
               {data.savedAt
-                ? "Used for a movie that has no price of its own. More vehicles than spaces is marked in your report, not blocked."
-                : "This is a starter list. Put in this theatre's items and prices, then save."}
+                ? "Used for a movie that has no price of its own. The manager only types how many tickets sold."
+                : "This is a starter list. Put in this theatre's seat classes and prices, then save. Until then, its manager can't send tickets."}
             </p>
           </div>
           <PriceEditor
             draft={draft}
-            spaces
             onChange={(d) => {
               setDraft(d);
               touch();
@@ -259,6 +264,7 @@ export function TheatreDrawer({
 }
 
 type DraftScreen = { id: string; name: string; seats: string };
+const MOST_SCREENS = 40;
 
 /** A theatre's name, place, kind and screens. Without onCancel its buttons are the drawer's footer. */
 function TheatreForm({
@@ -279,14 +285,34 @@ function TheatreForm({
     centre: theatre?.centre ?? "",
     district: theatre?.district ?? "",
     type: theatre?.type ?? "single",
+    region: theatre?.region ?? "",
+    mc: String(theatre?.mc ?? USUAL_MC),
+    rentWeek: theatre?.rentWeek ? String(theatre.rentWeek) : "",
   });
   const [screens, setScreens] = useState<DraftScreen[]>(
     theatre?.screens.map((s) => ({ id: s.id, name: s.name, seats: s.seats ? String(s.seats) : "" })) ?? [{ id: "", name: "Screen 1", seats: "" }]
   );
+  const [asked, setAsked] = useState(String(screens.length));
+  // More than one screen is always a multiplex.
+  const kind = screens.length > 1 ? "multiplex" : form.type;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const editScreen = (i: number, patch: Partial<DraftScreen>) => setScreens((all) => all.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const putScreens = (next: DraftScreen[]) => {
+    setScreens(next);
+    setAsked(String(next.length));
+  };
+  /** Adds screens up to a number, or takes away from the end. A saved or filled-in screen is only taken away by its own ✕. */
+  const setHowMany = (n: number) => {
+    if (n < 1 || n > MOST_SCREENS) return;
+    setScreens((all) => {
+      const next = [...all];
+      while (next.length < n) next.push({ id: "", name: `Screen ${next.length + 1}`, seats: "" });
+      while (next.length > n && !next[next.length - 1].id && !next[next.length - 1].seats) next.pop();
+      return next;
+    });
+  };
   const working = (b: boolean) => {
     setBusy(b);
     onBusy?.(b);
@@ -299,7 +325,7 @@ function TheatreForm({
     try {
       const d = await api<{ theatre: TheatreInfo }>(theatre ? `/api/theatres/${theatre.id}` : "/api/theatres", {
         method: theatre ? "PATCH" : "POST",
-        body: { ...form, screens },
+        body: { ...form, type: kind, screens },
       });
       onSaved(d.theatre);
     } catch (err) {
@@ -325,16 +351,43 @@ function TheatreForm({
           />
         </Label>
         <Label text="Kind">
-          <select className={field} value={form.type} onChange={(e) => set({ type: e.target.value as TheatreInfo["type"] })}>
-            <option value="single">Single screen</option>
+          <select className={field} value={kind} onChange={(e) => set({ type: e.target.value as TheatreInfo["type"] })}>
+            <option value="single" disabled={screens.length > 1}>Single screen</option>
             <option value="multiplex">Multiplex</option>
           </select>
+        </Label>
+        <Label text="Region">
+          <select className={field} value={form.region} required onChange={(e) => set({ region: e.target.value })}>
+            <option value="" disabled>Choose a region</option>
+            {REGIONS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+        </Label>
+        <Label text="How many screens?">
+          <input
+            className={field}
+            value={asked}
+            inputMode="numeric"
+            onChange={(e) => {
+              const typed = e.target.value.replace(/\D/g, "").slice(0, 2);
+              setAsked(typed);
+              setHowMany(Number(typed));
+            }}
+            onBlur={() => setAsked(String(screens.length))}
+          />
         </Label>
         <Label text="Place">
           <input className={field} value={form.centre} maxLength={80} required onChange={(e) => set({ centre: e.target.value })} />
         </Label>
         <Label text="District">
           <input className={field} value={form.district} maxLength={80} onChange={(e) => set({ district: e.target.value })} />
+        </Label>
+        <Label text="Maintenance charge in each ticket ₹">
+          <input className={field} value={form.mc} inputMode="decimal" onChange={(e) => set({ mc: e.target.value.replace(/[^\d.]/g, "") })} />
+        </Label>
+        <Label text="Theatre rent a week ₹ (if you pay one)">
+          <input className={field} value={form.rentWeek} inputMode="decimal" onChange={(e) => set({ rentWeek: e.target.value.replace(/[^\d.]/g, "") })} />
         </Label>
       </div>
       <div className="max-w-md space-y-2">
@@ -352,12 +405,12 @@ function TheatreForm({
               value={s.seats}
               onChange={(e) => editScreen(i, { seats: e.target.value.replace(/\D/g, "") })}
             />
-            {screens.length > 1 && <RemoveButton label={`Remove ${s.name || `screen ${i + 1}`}`} onClick={() => setScreens((all) => all.filter((_, j) => j !== i))} />}
+            {screens.length > 1 && <RemoveButton label={`Remove ${s.name || `screen ${i + 1}`}`} onClick={() => putScreens(screens.filter((_, j) => j !== i))} />}
           </div>
         ))}
         <button
           type="button"
-          onClick={() => setScreens((all) => [...all, { id: "", name: `Screen ${all.length + 1}`, seats: "" }])}
+          onClick={() => putScreens([...screens, { id: "", name: `Screen ${screens.length + 1}`, seats: "" }])}
           className="text-sm font-medium text-brand-700 hover:underline"
         >
           Add screen

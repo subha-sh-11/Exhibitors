@@ -68,8 +68,8 @@ export default function MovieForm({
         </Label>
       </div>
       <p className="text-sm text-faint">
-        {form.status === "setting_up" && "Representatives can see it's coming, but can't enter shows yet."}
-        {form.status === "running" && "Representatives can enter its shows from the release date."}
+        {form.status === "setting_up" && "Managers can see it's coming, but can't enter shows yet."}
+        {form.status === "running" && "Managers can enter its shows from the release date."}
         {form.status === "finished" && "No more shows can be entered. Its income stays in your reports."}
       </p>
       {problem && <Notice tone="error">{problem}</Notice>}

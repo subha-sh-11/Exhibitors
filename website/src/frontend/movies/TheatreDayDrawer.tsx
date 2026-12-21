@@ -9,7 +9,7 @@ import Drawer from "@/frontend/common/Drawer";
 import { clock, count, rs } from "@/frontend/common/format";
 import { field, Notice, primary, secondary } from "@/frontend/common/ui";
 import ShowEntryForm from "@/frontend/shows/ShowEntryForm";
-import type { ShowLines } from "@/shared/lines";
+import { NOTHING_SOLD, type ShowSales, type TicketLine } from "@/shared/lines";
 
 // One theatre on one day of a movie, opened from the movie's daily report: each show time,
 // what was entered for it, and how the day's money is shared.
@@ -38,14 +38,14 @@ const keyOf = (s: { screenId: string; slotKey: string }) => `${s.screenId}|${s.s
 /** "2026-12-19" as 19 Dec 2026. */
 const fullDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const linesOf = (s: Show): ShowLines => ({ tickets: s.tickets, canteen: s.canteen, parking: s.parking, other: s.other });
+const salesOf = (s: Show): ShowSales => ({ tickets: s.tickets, canteen: s.canteen, parking: s.parking, other: s.other, online: s.online, is3d: s.is3d, mc: s.mc });
 /** A new show starts at the theatre's prices, with nothing sold yet. */
-const fresh = (lines: ShowLines): ShowLines => ({
-  tickets: lines.tickets.map((l) => ({ ...l, qty: null })),
-  canteen: lines.canteen.map((l) => ({ ...l, qty: null })),
-  parking: lines.parking.map((l) => ({ ...l, vehicles: null })),
-  other: lines.other.map((l) => ({ ...l, qty: null })),
-});
+const fresh = (tickets: TicketLine[], mc: number): ShowSales => ({ ...NOTHING_SOLD, tickets, mc });
+/** What was entered, with the theatre's other seat classes after it. */
+const correcting = (s: Show, starting: TicketLine[]): ShowSales => {
+  const listed = new Set(s.tickets.map((t) => t.item.toLowerCase()));
+  return { ...salesOf(s), tickets: [...s.tickets, ...starting.filter((t) => !listed.has(t.item.toLowerCase()))] };
+};
 
 export default function TheatreDayDrawer({
   movieId,
@@ -91,7 +91,7 @@ export default function TheatreDayDrawer({
   };
 
   const mine = view?.shows.filter((s) => s.id && !s.otherMovie) ?? [];
-  const canEnter = !!view && view.canRun && !view.why && view.status !== "APPROVED";
+  const canEnter = !!view && !view.why && view.status !== "APPROVED";
   const send = (s: Pick<Show, "screenId" | "slotKey">, body: object, extraShow?: { label: string; time: string }) =>
     act(
       () => api(base, { method: "PUT", body: { date, screenId: s.screenId, slotKey: s.slotKey, ...(extraShow ? { ...extraShow, isExtra: true } : {}), ...body } }),
@@ -103,14 +103,13 @@ export default function TheatreDayDrawer({
       action === "approve" ? "Theatre approved for the day." : action === "reopen" ? "Reopened. Correct the shows, then approve again." : "Sent back to the theatre."
     );
 
-  const people = view?.people ?? [];
-  const who = (p: (typeof people)[number]) => (p.kind === "manager" ? "Manager" : "Rep");
+  const managers = view?.managers ?? [];
   const contact = view && (
     <div className="ml-auto text-right text-xs text-faint">
-      {people.length ? (
-        people.map((p) => (
-          <p key={`${p.kind}${p.name}${p.phone}`}>
-            {who(p)} <b className="font-semibold text-strong">{p.name}</b>
+      {managers.length ? (
+        managers.map((p) => (
+          <p key={`${p.name}${p.phone}`}>
+            Manager <b className="font-semibold text-strong">{p.name}</b>
             {p.phone && (
               <>
                 {" · "}
@@ -120,15 +119,13 @@ export default function TheatreDayDrawer({
           </p>
         ))
       ) : (
-        <p>No manager or rep for this theatre</p>
+        <p>No manager for this theatre</p>
       )}
     </div>
   );
 
   const waiting = mine.filter((s) => s.status === "SUBMITTED" || s.status === "DID_NOT_RUN");
-  const actions = !view ? null : !view.canRun ? (
-    <span className="text-sm text-faint">Your role can look, but not approve.</span>
-  ) : view.status === "APPROVED" ? (
+  const actions = !view ? null : view.status === "APPROVED" ? (
     <>
       <span className="text-sm text-faint">Approved{mine[0]?.decidedBy ? ` by ${mine[0].decidedBy}` : ""}.</span>
       <button type="button" disabled={busy} onClick={() => decide("reopen", mine.map((s) => s.id))} className={secondary}>Reopen</button>
@@ -144,7 +141,7 @@ export default function TheatreDayDrawer({
     <span className="text-sm text-faint">Enter a show to approve this theatre.</span>
   );
 
-  const sub = view && [view.theatre.centre, view.theatre.district, ...people.map((p) => `${who(p)} ${p.name}`)].filter(Boolean).join(" · ");
+  const sub = view && [view.theatre.centre, view.theatre.district, ...managers.map((p) => `Manager ${p.name}`)].filter(Boolean).join(" · ");
   const cols = canEnter ? 5 : 4;
 
   return (
@@ -184,7 +181,7 @@ export default function TheatreDayDrawer({
               {new Date(view.closedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}. Every show is in.
             </p>
           )}
-          {!view.closedAt && view.figures && view.status !== "APPROVED" && people.length > 0 && (
+          {!view.closedAt && view.figures && view.status !== "APPROVED" && managers.length > 0 && (
             <p className="text-sm text-faint">The theatre hasn&apos;t closed this day yet, so more shows may come.</p>
           )}
           {canEnter && <p className="text-sm text-faint">Enter only the shows of this movie. A show time that played something else stays empty.</p>}
@@ -255,11 +252,11 @@ export default function TheatreDayDrawer({
                           <td colSpan={cols} className="px-3 py-3">
                             <ShowEntryForm
                               key={key}
-                              initial={entered ? linesOf(s) : fresh(view.starting)}
+                              initial={entered ? correcting(s, view.starting) : fresh(view.starting, view.mc)}
                               seats={s.seats}
                               busy={busy}
                               entered={entered}
-                              onSave={async (lines) => (await send(s, lines)) && setEditing(null)}
+                              onSave={async (sales) => (await send(s, sales)) && setEditing(null)}
                               onDidNotRun={async (reason) => (await send(s, { didNotRun: reason })) && setEditing(null)}
                               onClear={async () =>
                                 (await act(() => api(base, { method: "DELETE", body: { date, screenId: s.screenId, slotKey: s.slotKey } }), `${s.label} cleared.`)) &&
@@ -293,6 +290,7 @@ export default function TheatreDayDrawer({
                 setExtra(x);
               }}
               starting={view.starting}
+              mc={view.mc}
               busy={busy}
               onSave={async (x, body) => {
                 const slotKey = `extra-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -340,13 +338,15 @@ function AddShow({
   extra,
   setExtra,
   starting,
+  mc,
   busy,
   onSave,
 }: {
   screens: TheatreDay["screens"];
   extra: { screenId: string; name: string; time: string; ready: boolean } | null;
   setExtra: (x: { screenId: string; name: string; time: string; ready: boolean } | null) => void;
-  starting: ShowLines;
+  starting: TicketLine[];
+  mc: number;
   busy: boolean;
   onSave: (x: { screenId: string; name: string; time: string }, body: object) => void;
 }) {
@@ -366,11 +366,11 @@ function AddShow({
           {extra.name} <span className="font-normal text-faint">{clock(extra.time)}</span>
         </p>
         <ShowEntryForm
-          initial={fresh(starting)}
+          initial={fresh(starting, mc)}
           seats={screen?.seats ?? 0}
           busy={busy}
           entered={false}
-          onSave={(lines) => onSave(extra, lines)}
+          onSave={(sales) => onSave(extra, sales)}
           onDidNotRun={(reason) => onSave(extra, { didNotRun: reason })}
           onClear={() => setExtra(null)}
           onCancel={() => setExtra(null)}
@@ -418,7 +418,7 @@ function AddShow({
   );
 }
 
-/** Gross, less GST, is the nett; the booking shares the nett; canteen, parking and other income are the theatre's own. */
+/** Gross, less GST and the maintenance charge, is the nett; the booking shares the nett; canteen, parking and other income are the theatre's own. */
 function Working({ view }: { view: TheatreDay }) {
   const f = view.figures;
   if (!f) return <p className="text-sm text-faint">Figures appear once a show is entered.</p>;
@@ -441,7 +441,8 @@ function Working({ view }: { view: TheatreDay }) {
   return (
     <div className="rounded-lg border border-line bg-surface px-4 py-1">
       <Line label="Gross" note={`${count(f.audience)} tickets across ${f.shows} show${f.shows === 1 ? "" : "s"}${f.seats ? `, ${Math.round((f.audience / f.seats) * 100)}% of the seats` : ""}`} value={rs(f.gross)} />
-      <Line label="GST" note="5% on tickets of ₹105 or less, 18% above" value={rs(f.gst)} minus />
+      <Line label="GST" note="5% on tickets of ₹105 or less, 18% above and for 3D" value={rs(f.gst)} minus />
+      {f.mc > 0 && <Line label="Maintenance charge" note="Before its 18% GST. The theatre's own, so it isn't shared" value={rs(f.mc)} minus />}
       <Line label="Nett" value={rs(f.nett)} strong />
       {d ? (
         <>
@@ -452,8 +453,8 @@ function Working({ view }: { view: TheatreDay }) {
       ) : (
         <Line
           label="Share rule"
-          note={view.dealsShown ? "There's no booking for this movie at this theatre on this day. Add one in Bookings." : "Your role can't see bookings."}
-          value={view.dealsShown ? "No booking" : "—"}
+          note="There's no booking for this movie at this theatre on this day. Add one in Bookings."
+          value="No booking"
         />
       )}
       {extras.map(([label, n]) => (

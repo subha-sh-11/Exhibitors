@@ -2,32 +2,35 @@
 
 import { count } from "@/frontend/common/format";
 import { field } from "@/frontend/common/ui";
+import { REGIONS } from "@/shared/regions";
 
 export type Kind = "all" | "multiplex" | "single";
-export type TheatreFilter = { district: string; kind: Kind; search: string };
-export const ALL_THEATRES: TheatreFilter = { district: "all", kind: "all", search: "" };
+export type TheatreFilter = { region: string; district: string; kind: Kind; search: string };
+export const ALL_THEATRES: TheatreFilter = { region: "all", district: "all", kind: "all", search: "" };
 
-type Place = { name: string; place: string; district: string; type: "multiplex" | "single" };
+type Place = { name: string; place: string; region: string; district: string; type: "multiplex" | "single" };
 
 export const pill = (on: boolean) =>
   `rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
     on ? "border-strong bg-strong text-canvas" : "border-line bg-surface text-body hover:bg-chip"
   }`;
 
-/** Whether a theatre is in the district and of the type chosen, and has the words searched for. */
+/** Whether a theatre is in the region and district and of the type chosen, and has the words searched for. */
 export function matchesTheatre(t: Place, f: TheatreFilter) {
   const words = f.search.trim().toLowerCase();
   return (
+    (f.region === "all" || t.region === f.region) &&
     (f.district === "all" || t.district === f.district) &&
     (f.kind === "all" || t.type === f.kind) &&
-    (!words || `${t.name} ${t.place} ${t.district}`.toLowerCase().includes(words))
+    (!words || `${t.name} ${t.place} ${t.district} ${t.region}`.toLowerCase().includes(words))
   );
 }
 
-export const districtsOf = (list: { district: string }[]) =>
-  [...new Set(list.map((t) => t.district).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+/** The districts there are theatres in, in the region chosen. */
+export const districtsOf = (list: { region: string; district: string }[], region: string) =>
+  [...new Set(list.filter((t) => region === "all" || t.region === region).map((t) => t.district).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
-/** District, type and search, and how many theatres they leave. */
+/** Region, district, type and search, and how many theatres they leave. */
 export function TheatreFilterBar({
   filter,
   onChange,
@@ -42,6 +45,12 @@ export function TheatreFilterBar({
   const set = (patch: Partial<TheatreFilter>) => onChange({ ...filter, ...patch });
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <select aria-label="Region" value={filter.region} onChange={(e) => set({ region: e.target.value, district: "all" })} className="min-w-44 rounded-md border border-line bg-surface px-3 py-2 text-sm text-body outline-none focus:border-brand-400">
+        <option value="all">All regions</option>
+        {REGIONS.map((r) => (
+          <option key={r}>{r}</option>
+        ))}
+      </select>
       <select aria-label="District" value={filter.district} onChange={(e) => set({ district: e.target.value })} className="min-w-44 rounded-md border border-line bg-surface px-3 py-2 text-sm text-body outline-none focus:border-brand-400">
         <option value="all">All districts</option>
         {districts.map((d) => (

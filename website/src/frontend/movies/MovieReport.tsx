@@ -31,7 +31,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
   const { data, error, load } = useApi<Report>(`/api/movies/${encodeURIComponent(movieId)}/report${date ? `?date=${date}` : ""}`, 30_000);
   const [filter, setFilter] = useState(ALL_THEATRES);
   const [opened, setOpened] = useState<string | null>(null);
-  const districts = useMemo(() => districtsOf(data?.theatres ?? []), [data]);
+  const districts = useMemo(() => districtsOf(data?.theatres ?? [], filter.region), [data, filter.region]);
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!data) return <p className="text-sm text-faint">Loading…</p>;
@@ -45,7 +45,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
   ).filter(([, list]) => list.length);
   const day = data.days.find((d) => d.date === data.date) ?? { date: data.date, name: null };
   const dayTitle = day.name ?? dayLabel(data.date);
-  const lead = data.deals ? 3 : 2;
+  const lead = data.booked ? 3 : 2;
   const total = sumOf(rows);
   const everyRow = rows.length === data.theatres.length;
 
@@ -100,7 +100,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
             <tr className="border-b border-line">
               <th className={`${head} w-12`}>No.</th>
               <th className={`${head} text-left`}>Theatre</th>
-              {data.deals && <th className={`${head} text-left`}>Deal</th>}
+              {data.booked && <th className={`${head} text-left`}>Deal</th>}
               {["Shows", "Gross", "GST", "Nett", "Audience", "Canteen", "Parking", "Other", "Collected"].map((h) => (
                 <th key={h} className={head}>{h}</th>
               ))}
@@ -133,7 +133,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
                         {[t.place, t.screens > 1 ? `${t.screens} screens` : null].filter(Boolean).join(" · ")}
                       </span>
                     </td>
-                    {data.deals && <td className="max-w-56 px-3 py-2.5 text-xs text-body">{t.deal ?? "—"}</td>}
+                    {data.booked && <td className="max-w-56 px-3 py-2.5 text-xs text-body">{t.deal ?? "—"}</td>}
                     {DAY.map((k) => (
                       <td key={k} className={`${num} ${k === "collected" ? "font-semibold text-strong" : "text-body"}`}>
                         {shown(k, t[k])}
@@ -163,7 +163,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
         </table>
       </div>
       <p className="text-sm text-faint">
-        Gross is what the tickets sold for, GST included, and nett is that less the GST. Run total adds up every day so far, up to the day you picked.
+        Gross is what the tickets sold for, GST included, and nett is that less the GST and the maintenance charge. Run total adds up every day so far, up to the day you picked.
         Click a theatre to see its shows on this day, enter or approve them, and how the money is shared.
       </p>
       {opened && (

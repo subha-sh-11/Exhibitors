@@ -1,12 +1,14 @@
 import { ensureTables, query } from "@/backend/core/db";
-import { isClock } from "@/backend/core/input";
+import { isClock, readMoney } from "@/backend/core/input";
 import { pool } from "@/backend/core/pool";
 import { Problem } from "@/backend/core/problem";
 import { readCentresList, saveImported, warningsOf, type ImportResult } from "@/backend/theatre-import";
-import { EMPTY_LIST, MAX_LINES, readPriceList, STARTER_LIST, type PriceList } from "@/shared/lines";
+import { USUAL_MC } from "@/shared/gst";
+import { EMPTY_LIST, MAX_LINES, readPriceList, STARTER_LIST, startingTickets, type PriceList } from "@/shared/lines";
+import { isRegion, type Region } from "@/shared/regions";
 import { DEFAULT_TIMINGS, type Timing } from "@/shared/timings";
 
-// Theatres, their screens and timings, and the office's price lists.
+// Theatres, their screens and timings, and ticket prices.
 
 export type Screen = { id: string; name: string; seats: number };
 export type TheatreInfo = {
@@ -15,7 +17,14 @@ export type TheatreInfo = {
   centre: string;
   district: string;
   type: "multiplex" | "single";
+  region: Region;
+  /** The maintenance charge in each ticket's price. */
+  mc: number;
+  /** The theatre's rent for a week, or 0. */
+  rentWeek: number;
   screens: Screen[];
+  /** Deleted: nothing new is entered or booked there, but its past shows still count. */
+  removed: boolean;
 };
 
 export { DEFAULT_TIMINGS, type Timing };
@@ -42,7 +51,11 @@ type TheatreRow = {
   centre: string | null;
   district: string | null;
   type: string | null;
+  region: Region;
+  mc: string;
+  rent_week: string;
   screens: RawScreen[] | null;
+  removed: boolean;
 };
 
 // Screens in the centres list have no id, so they're known by their position.
@@ -60,13 +73,21 @@ const theatreOf = (r: TheatreRow): TheatreInfo => ({
   centre: r.centre ?? "",
   district: r.district ?? "",
   type: r.type === "multiplex" ? "multiplex" : "single",
+  region: r.region,
+  mc: Number(r.mc),
+  rentWeek: Number(r.rent_week),
   screens: (r.screens ?? []).map((s, i) => screenOf(r.id, s, i)),
+  removed: r.removed,
 });
 
-const COLUMNS = "id, theatre, centre, district, type, screens";
+const COLUMNS = "id, theatre, centre, district, type, region, mc, rent_week, screens, removed_at IS NOT NULL AS removed";
 
-export async function listTheatres(): Promise<TheatreInfo[]> {
-  return (await query<TheatreRow>(`SELECT ${COLUMNS} FROM theatres ORDER BY district, centre, theatre, id`)).map(theatreOf);
+/** Every theatre, without the deleted ones unless a report on past days asks for them. */
+export async function listTheatres({ withDeleted = false } = {}): Promise<TheatreInfo[]> {
+  const rows = await query<TheatreRow>(
+    `SELECT ${COLUMNS} FROM theatres ${withDeleted ? "" : "WHERE removed_at IS NULL"} ORDER BY district, centre, theatre, id`
+  );
+  return rows.map(theatreOf);
 }
 
 /** A theatre as the Theatres page lists it: its number in the centres list, ticket prices and full house. */
@@ -89,10 +110,10 @@ type SummaryRow = TheatreRow & {
 
 export async function listTheatreSummaries(): Promise<TheatreSummary[]> {
   const rows = await query<SummaryRow>(
-    `SELECT t.id, t.sno, t.theatre, t.centre, t.district, t.type, t.screens, t.hfc_total,
+    `SELECT t.id, t.sno, t.theatre, t.centre, t.district, t.type, t.region, t.mc, t.rent_week, t.screens, t.hfc_total, FALSE AS removed,
             e.prices -> 'tickets' AS tickets, e.theatre_id IS NOT NULL AS saved
        FROM theatres t LEFT JOIN exhibitor_theatres e ON e.theatre_id = t.id::text
-      ORDER BY t.sno NULLS LAST, t.theatre, t.id`
+      WHERE t.removed_at IS NULL ORDER BY t.sno NULLS LAST, t.theatre, t.id`
   );
   return rows.map((r) => {
     const t = theatreOf(r);
@@ -115,10 +136,32 @@ export async function listTheatreSummaries(): Promise<TheatreSummary[]> {
   });
 }
 
+/** One theatre, even a deleted one, whose past days can still be opened. */
 export async function getTheatre(id: string): Promise<TheatreInfo> {
   const [row] = await query<TheatreRow>(`SELECT ${COLUMNS} FROM theatres WHERE id::text = $1`, [id]);
   if (!row) throw new Problem("That theatre doesn't exist.", 404);
   return theatreOf(row);
+}
+
+/** One theatre to enter or change something at, so not a deleted one. */
+export async function openTheatre(id: string): Promise<TheatreInfo> {
+  const theatre = await getTheatre(id);
+  if (theatre.removed) throw new Problem("This theatre has been deleted. An admin can bring it back on the Theatres page.", 409);
+  return theatre;
+}
+
+/** What's deleted, newest first, as the Theatres page lists it. */
+export async function deletedTheatres() {
+  const rows = await query<{ id: string; name: string | null; centre: string | null; region: string; at: Date }>(
+    "SELECT id::text AS id, theatre AS name, centre, region, removed_at AS at FROM theatres WHERE removed_at IS NOT NULL ORDER BY removed_at DESC"
+  );
+  return rows.map((r) => ({ id: r.id, name: r.name ?? "", detail: [...new Set([r.centre, r.region].filter(Boolean))].join(", "), at: r.at.toISOString() }));
+}
+
+/** Takes a theatre out of every list, or brings it back. Its shows, bookings, prices and managers are kept. */
+export async function setTheatreDeleted(id: string, deleted: boolean) {
+  await getTheatre(id);
+  await query(`UPDATE theatres SET removed_at = ${deleted ? "COALESCE(removed_at, now())" : "NULL"} WHERE id::text = $1`, [id]);
 }
 
 /** Adds a theatre, or changes one. A screen keeps its id, so its past shows stay with it. */
@@ -128,10 +171,15 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
   const centre = text(body.centre, 80);
   if (!centre) throw new Problem("Enter the theatre's place.");
   const district = text(body.district, 80);
-  const type = body.type === "multiplex" ? "multiplex" : "single";
+  const region = body.region;
+  if (!isRegion(region)) throw new Problem("Choose the theatre's region.");
+  const mc = body.mc === undefined ? USUAL_MC : readMoney(body.mc, "The maintenance charge");
+  if (mc > 100) throw new Problem("The maintenance charge is for one ticket, so it can't be over ₹100.");
+  const rentWeek = readMoney(body.rentWeek, "The theatre's rent");
   const sent = Array.isArray(body.screens) ? (body.screens as Record<string, unknown>[]) : [];
   if (!sent.length) throw new Problem("Add at least one screen.");
   if (sent.length > MAX_SCREENS) throw new Problem(`At most ${MAX_SCREENS} screens.`);
+  const type = body.type === "multiplex" || sent.length > 1 ? "multiplex" : "single";
   const screens = sent.map((s, i) => {
     const seats = s?.seats === "" || s?.seats == null ? 0 : Number(s.seats);
     if (!Number.isInteger(seats) || seats < 0 || seats > 10000) {
@@ -148,8 +196,9 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
     let theatreId = id;
     let old: RawScreen[] = [];
     if (theatreId) {
-      const { rows } = await client.query<TheatreRow>("SELECT * FROM theatres WHERE id::text = $1", [theatreId]);
+      const { rows } = await client.query<TheatreRow & { removed_at: Date | null }>("SELECT * FROM theatres WHERE id::text = $1", [theatreId]);
       if (!rows[0]) throw new Problem("That theatre doesn't exist.", 404);
+      if (rows[0].removed_at) throw new Problem("This theatre has been deleted. Bring it back first.", 409);
       old = rows[0].screens ?? [];
     } else {
       const { rows } = await client.query<{ id: number }>("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM theatres");
@@ -171,13 +220,13 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
       taken.add(screenId);
       return { format: null, hfc: null, slabs: [], ...before.get(screenId), id: screenId, name: s.name, hfa: s.seats };
     });
-    const values = [theatreId, name, centre, district, type, stored.length, screens.reduce((n, s) => n + s.seats, 0), JSON.stringify(stored)];
+    const values = [theatreId, name, centre, district, type, stored.length, screens.reduce((n, s) => n + s.seats, 0), JSON.stringify(stored), region, mc, rentWeek];
     const { rows } = await client.query<TheatreRow>(
       id
-        ? `UPDATE theatres SET theatre=$2, centre=$3, district=$4, type=$5, screen_count=$6, capacity=$7, screens=$8
+        ? `UPDATE theatres SET theatre=$2, centre=$3, district=$4, type=$5, screen_count=$6, capacity=$7, screens=$8, region=$9, mc=$10, rent_week=$11
             WHERE id::text = $1 RETURNING ${COLUMNS}`
-        : `INSERT INTO theatres (id, theatre, centre, district, type, screen_count, capacity, screens, hfc_total)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0) RETURNING ${COLUMNS}`,
+        : `INSERT INTO theatres (id, theatre, centre, district, type, screen_count, capacity, screens, region, mc, rent_week, hfc_total)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0) RETURNING ${COLUMNS}`,
       values
     );
     await client.query("COMMIT");
@@ -189,8 +238,6 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
     client.release();
   }
 }
-
-// ---- A theatre's usual prices and timings ----
 
 // ---- Adding theatres from the distributors' centres list ----
 
@@ -210,9 +257,11 @@ export type ImportCheck = ImportResult & {
 /** Reads a centres list and adds the theatres that aren't there yet. With save false, nothing is kept. */
 export async function importCentresList(
   file: ArrayBuffer,
-  opts: { sheet?: string; firstDistrict?: string; save: boolean },
+  opts: { sheet?: string; firstDistrict?: string; region: unknown; save: boolean },
   by: string
 ): Promise<ImportCheck> {
+  const { region } = opts;
+  if (!isRegion(region)) throw new Problem("Choose the region these theatres are in.");
   if (file.byteLength > MOST_IMPORT_BYTES) throw new Problem("That file is too big for a centres list.");
   let read;
   try {
@@ -224,7 +273,7 @@ export async function importCentresList(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const result = await saveImported(client, read.theatres, { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, by });
+    const result = await saveImported(client, read.theatres, { region, timings: DEFAULT_TIMINGS, by });
     await client.query(opts.save ? "COMMIT" : "ROLLBACK");
     return {
       ...result,
@@ -243,16 +292,23 @@ export async function importCentresList(
   }
 }
 
+// ---- A theatre's usual ticket prices and timings ----
+
 export type Setup = { prices: PriceList; timings: Timing[]; savedAt: number | null };
 
-export async function getSetup(theatreId: string): Promise<Setup> {
-  const [r] = await query<{ prices: PriceList; timings: Timing[]; updated_at: string }>(
-    "SELECT prices, timings, updated_at FROM exhibitor_theatres WHERE theatre_id = $1",
-    [theatreId]
+// Lists saved when canteen and parking had prices too still hold them. Only the tickets are read.
+const listOf = (saved: Partial<PriceList> | null): PriceList => ({ tickets: saved?.tickets ?? [] });
+
+/** Each theatre's prices and timings, by its id. One never set up starts from the starter list. */
+export async function getSetups(theatreIds: string[]): Promise<Map<string, Setup>> {
+  const rows = await query<{ id: string; prices: PriceList; timings: Timing[]; updated_at: string }>(
+    "SELECT theatre_id AS id, prices, timings, updated_at FROM exhibitor_theatres WHERE theatre_id = ANY($1)",
+    [theatreIds]
   );
-  if (!r) return { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, savedAt: null };
-  return { prices: { ...EMPTY_LIST, ...r.prices }, timings: r.timings, savedAt: Number(r.updated_at) };
+  const saved = new Map(rows.map((r) => [r.id, { prices: listOf(r.prices), timings: r.timings, savedAt: Number(r.updated_at) }]));
+  return new Map(theatreIds.map((id) => [id, saved.get(id) ?? { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, savedAt: null }]));
 }
+export const getSetup = async (theatreId: string): Promise<Setup> => (await getSetups([theatreId])).get(theatreId)!;
 
 function readTimings(input: unknown): Timing[] {
   if (!Array.isArray(input) || !input.length) throw new Problem("Add at least one show time.");
@@ -280,10 +336,10 @@ function readTimings(input: unknown): Timing[] {
 }
 
 export async function saveSetup(theatreId: string, body: Record<string, unknown>, by: string): Promise<Setup> {
-  await getTheatre(theatreId);
+  await openTheatre(theatreId);
   const before = await getSetup(theatreId);
   const now = Date.now();
-  const prices = readPriceList(body, before.prices, now);
+  const prices = readPriceList(body);
   if (!prices.ok) throw new Problem(prices.error);
   const timings = readTimings(body.timings ?? before.timings);
   await query(
@@ -295,7 +351,7 @@ export async function saveSetup(theatreId: string, body: Record<string, unknown>
   return { prices: prices.value, timings, savedAt: now };
 }
 
-// ---- A movie's own prices ----
+// ---- A movie's own ticket prices ----
 
 /** theatreId '' is the movie's price list for every theatre. */
 export async function getMoviePrices(movieId: string, theatreId: string): Promise<{ prices: PriceList; savedAt: number | null }> {
@@ -303,47 +359,30 @@ export async function getMoviePrices(movieId: string, theatreId: string): Promis
     "SELECT prices, updated_at FROM exhibitor_movie_prices WHERE movie_id = $1 AND theatre_id = $2",
     [movieId, theatreId]
   );
-  return r ? { prices: { ...EMPTY_LIST, ...r.prices }, savedAt: Number(r.updated_at) } : { prices: EMPTY_LIST, savedAt: null };
+  return r ? { prices: listOf(r.prices), savedAt: Number(r.updated_at) } : { prices: EMPTY_LIST, savedAt: null };
 }
 
 /**
  * What a show of this movie starts at where the movie has no price of its own:
- * the rows the price form offers, so the office doesn't have to retype names.
+ * the rows the price form offers, so nobody has to retype names.
  */
 export async function usualPrices(movieId: string, theatreId: string): Promise<PriceList> {
   if (theatreId) {
     const [setup, everywhere] = await Promise.all([getSetup(theatreId), getMoviePrices(movieId, "")]);
-    const items = (key: "tickets" | "canteen" | "other") => {
-      const movie = new Map(everywhere.prices[key].map((i) => [i.item.toLowerCase(), i]));
-      const usual = setup.prices[key].map((i) => movie.get(i.item.toLowerCase()) ?? i);
-      return [...usual, ...everywhere.prices[key].filter((i) => !usual.includes(i))];
-    };
-    const movie = new Map(everywhere.prices.parking.map((p) => [p.type.toLowerCase(), p]));
-    const usual = setup.prices.parking.map((p) => movie.get(p.type.toLowerCase()) ?? p);
-    return {
-      tickets: items("tickets"),
-      canteen: items("canteen"),
-      parking: [...usual, ...everywhere.prices.parking.filter((p) => !usual.includes(p))],
-      other: items("other"),
-    };
+    const tickets = startingTickets({ theatre: setup.prices, movieHere: EMPTY_LIST, movieEverywhere: everywhere.prices });
+    return { tickets: tickets.map(({ item, price }) => ({ item, price })) };
   }
   // For every theatre there's no one usual price, only the names in use.
   const saved = await query<{ prices: PriceList }>("SELECT prices FROM exhibitor_theatres");
-  const lists = saved.length ? saved.map((r) => ({ ...EMPTY_LIST, ...r.prices })) : [STARTER_LIST];
+  const lists = saved.length ? saved.map((r) => listOf(r.prices)) : [STARTER_LIST];
   const names = (all: string[]) => [...new Map(all.map((n) => [n.toLowerCase(), n])).values()].slice(0, MAX_LINES);
-  return {
-    tickets: names(lists.flatMap((l) => l.tickets.map((i) => i.item))).map((item) => ({ item, price: null })),
-    canteen: names(lists.flatMap((l) => l.canteen.map((i) => i.item))).map((item) => ({ item, price: null })),
-    parking: names(lists.flatMap((l) => l.parking.map((p) => p.type))).map((type) => ({ type, rate: null, slots: null })),
-    other: names(lists.flatMap((l) => l.other.map((i) => i.item))).map((item) => ({ item, price: null })),
-  };
+  return { tickets: names(lists.flatMap((l) => l.tickets.map((i) => i.item))).map((item) => ({ item, price: null })) };
 }
 
 export async function saveMoviePrices(movieId: string, theatreId: string, body: Record<string, unknown>, by: string) {
-  if (theatreId) await getTheatre(theatreId);
-  const before = await getMoviePrices(movieId, theatreId);
+  if (theatreId) await openTheatre(theatreId);
   const now = Date.now();
-  const prices = readPriceList(body, before.prices, now);
+  const prices = readPriceList(body);
   if (!prices.ok) throw new Problem(prices.error);
   await query(
     `INSERT INTO exhibitor_movie_prices (movie_id, theatre_id, prices, updated_at, updated_by) VALUES ($1,$2,$3,$4,$5)

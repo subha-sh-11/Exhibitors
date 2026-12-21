@@ -3,14 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Todo } from "@/backend/todo";
-import { can, ROLES, type Right } from "@/shared/roles";
 import { useApi } from "./api";
-import { useWho } from "./OfficeRole";
+import { useWho } from "./SignedIn";
 import ThemeControls from "./ThemeControls";
 
-type Item = { href: string; label: string; rights?: Right[]; icon: React.ReactNode };
+type Item = { href: string; label: string; icon: React.ReactNode };
 
-/** Each role sees only the pages it uses. */
 const NAV: { title: string; items: Item[] }[] = [
   {
     title: "Every day",
@@ -33,6 +31,13 @@ const NAV: { title: string; items: Item[] }[] = [
         ),
       },
       {
+        href: "/admin/daily-report",
+        label: "Daily report",
+        icon: (
+          <path d="M6 3h9l4 4v14H6V3Zm8 0v5h5M9 12h7M9 15h7M9 18h4" />
+        ),
+      },
+      {
         href: "/admin/movies",
         label: "Movies",
         icon: (
@@ -50,7 +55,6 @@ const NAV: { title: string; items: Item[] }[] = [
       {
         href: "/admin/distributors",
         label: "Distributors",
-        rights: ["run", "money"],
         icon: (
           <path d="M2 6h12v11H2V6Zm12 4h4l4 4v3h-8v-7ZM6.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
         ),
@@ -58,17 +62,15 @@ const NAV: { title: string; items: Item[] }[] = [
       {
         href: "/admin/bookings",
         label: "Bookings",
-        rights: ["run", "money"],
         icon: (
           <path d="M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4m-7 8 2 2 4-4" />
         ),
       },
       {
-        href: "/admin/bank",
-        label: "Bank",
-        rights: ["money"],
+        href: "/admin/cash-book",
+        label: "Cash book",
         icon: (
-          <path d="M3 10 12 4l9 6H3Zm2 0v8m4.7-8v8m4.6-8v8M19 10v8M3 20h18" />
+          <path d="M5 3h14v18H5V3Zm4 0v18m3.5-13H16m-3.5 4H16" />
         ),
       },
     ],
@@ -79,31 +81,27 @@ const NAV: { title: string; items: Item[] }[] = [
       {
         href: "/admin/theatres",
         label: "Theatres",
-        rights: ["run"],
         icon: (
           <path d="M4 4h16v4H4V4Zm0 6h16v10H4V10Zm3 3v4m5-4v4m5-4v4" />
         ),
       },
       {
-        href: "/admin/team",
-        label: "Team",
-        rights: ["run"],
-        icon: (
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13A4 4 0 0 1 16 11" />
-        ),
-      },
-      {
         href: "/admin/managers",
         label: "Managers",
-        rights: ["run"],
         icon: (
           <path d="M11 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10v-1a6 6 0 0 1 6-6h3m2 4 2 2 4-4" />
         ),
       },
       {
+        href: "/admin/admins",
+        label: "Admins",
+        icon: (
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13A4 4 0 0 1 16 11" />
+        ),
+      },
+      {
         href: "/admin/history",
         label: "Sign-ins",
-        rights: ["team"],
         icon: (
           <>
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -137,9 +135,8 @@ function SignOut() {
 /** Down the side on a computer; across the top on a phone. */
 export default function Sidebar() {
   const pathname = usePathname();
-  const { email, name, role } = useWho();
-  const approves = can(role, "run");
-  const { data } = useApi<Todo>(approves ? "/api/todo" : null, 60_000);
+  const { email, name } = useWho();
+  const { data } = useApi<Todo>("/api/todo", 60_000);
   const waiting = data?.waiting ?? 0;
 
   return (
@@ -155,7 +152,7 @@ export default function Sidebar() {
         </span>
         <div className="flex-1 leading-tight">
           <p className="text-sm font-semibold text-white">Cine Exhibitors</p>
-          <p className="text-[11px] text-white/70">Shows, bookings &amp; bank</p>
+          <p className="text-[11px] text-white/70">Shows, bookings &amp; accounts</p>
         </div>
         <div className="md:hidden">
           <SignOut />
@@ -163,46 +160,43 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:flex-1 md:overflow-y-auto md:py-3">
-        {NAV.map((group) => {
-          const items = group.items.filter((item) => !item.rights || can(role, ...item.rights));
-          return items.length === 0 ? null : (
-            <div key={group.title} className="flex gap-1 md:block md:space-y-0.5 md:pb-4">
-              <p className="hidden px-3 pb-1 text-xs font-medium text-white/70 md:block">{group.title}</p>
-              {items.map((item) => {
-                const active = pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm transition ${
-                      active ? "bg-white/20 font-semibold text-white shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white"
-                    }`}
+        {NAV.map((group) => (
+          <div key={group.title} className="flex gap-1 md:block md:space-y-0.5 md:pb-4">
+            <p className="hidden px-3 pb-1 text-xs font-medium text-white/70 md:block">{group.title}</p>
+            {group.items.map((item) => {
+              const active = pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm transition ${
+                    active ? "bg-white/20 font-semibold text-white shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.7}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-[18px] w-[18px]"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.7}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-[18px] w-[18px]"
-                    >
-                      {item.icon}
-                    </svg>
-                    {item.label}
-                    {item.label === "Shows" && waiting > 0 && (
-                      <span className="ml-auto rounded-full bg-white px-2 text-xs font-semibold leading-5 text-[#c2410c]">
-                        {waiting}
-                        <span className="sr-only"> waiting for approval</span>
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          );
-        })}
+                    {item.icon}
+                  </svg>
+                  {item.label}
+                  {item.label === "Shows" && waiting > 0 && (
+                    <span className="ml-auto rounded-full bg-white px-2 text-xs font-semibold leading-5 text-[#c2410c]">
+                      {waiting}
+                      <span className="sr-only"> waiting for approval</span>
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="hidden space-y-4 border-t border-white/20 p-4 md:block">
@@ -213,7 +207,7 @@ export default function Sidebar() {
           </span>
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-xs font-medium text-white">{name || email}</p>
-            <p className="truncate text-[11px] text-white/80" title={ROLES[role].you}>{ROLES[role].name}</p>
+            <p className="truncate text-[11px] text-white/80">Admin</p>
           </div>
           <SignOut />
         </div>

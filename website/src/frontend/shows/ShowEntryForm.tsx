@@ -3,43 +3,18 @@
 import { useState, type FormEvent } from "react";
 import { count, rs } from "@/frontend/common/format";
 import { danger, field, primary, secondary } from "@/frontend/common/ui";
-import { lineAmount, showTotals, ticketsSold, type ShowLines } from "@/shared/lines";
+import { AMOUNTS, lineAmount, showTotals, ticketsSold, type ShowSales } from "@/shared/lines";
+import { round2 } from "@/shared/money";
 
-// What one show sold, typed in at the office the way a theatre's manager sends it from the phone.
+// What one show sold, typed in by the admin the way a manager sends it from the phone. Only here
+// can a show's ticket prices be changed.
 
-type Kind = keyof ShowLines;
-type Row = { name: string; price: string; sold: string; slots: number | null; added: boolean };
-type Rows = Record<Kind, Row[]>;
-
-const PARTS: { key: Kind; title: string; name: string; price: string; sold: string }[] = [
-  { key: "tickets", title: "Tickets", name: "Class", price: "Price", sold: "Sold" },
-  { key: "canteen", title: "Canteen", name: "Item", price: "Price", sold: "Sold" },
-  { key: "parking", title: "Parking", name: "Vehicle", price: "Rate", sold: "Vehicles" },
-  { key: "other", title: "Other income", name: "Item", price: "Price", sold: "Number" },
-];
+type Row = { name: string; price: string; sold: string; added: boolean };
+type Amounts = Record<(typeof AMOUNTS)[number]["key"], string>;
 
 const text = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 const value = (s: string) => (s.trim() === "" ? null : Number(s));
-
-function rowsOf(lines: ShowLines): Rows {
-  const items = (list: ShowLines["tickets"]) => list.map((l) => ({ name: l.item, price: text(l.price), sold: text(l.qty), slots: null, added: false }));
-  return {
-    tickets: items(lines.tickets),
-    canteen: items(lines.canteen),
-    parking: lines.parking.map((l) => ({ name: l.type, price: text(l.rate), sold: text(l.vehicles), slots: l.slots, added: false })),
-    other: items(lines.other),
-  };
-}
-
-function linesOf(rows: Rows): ShowLines {
-  const items = (list: Row[]) => list.map((r) => ({ item: r.name.trim(), price: value(r.price), qty: value(r.sold) }));
-  return {
-    tickets: items(rows.tickets),
-    canteen: items(rows.canteen),
-    parking: rows.parking.map((r) => ({ type: r.name.trim(), rate: value(r.price), vehicles: value(r.sold), slots: r.slots })),
-    other: items(rows.other),
-  };
-}
+const digits = (s: string) => s.replace(/\D/g, "");
 
 export default function ShowEntryForm({
   initial,
@@ -51,32 +26,42 @@ export default function ShowEntryForm({
   onClear,
   onCancel,
 }: {
-  initial: ShowLines;
+  initial: ShowSales;
   seats: number;
   busy: boolean;
   /** Already sent, so it can be cleared. */
   entered: boolean;
-  onSave: (lines: ShowLines) => void;
+  onSave: (sales: ShowSales) => void;
   onDidNotRun: (reason: string) => void;
   onClear: () => void;
   onCancel: () => void;
 }) {
-  const [rows, setRows] = useState<Rows>(() => rowsOf(initial));
+  const [rows, setRows] = useState<Row[]>(() => initial.tickets.map((l) => ({ name: l.item, price: text(l.price), sold: text(l.qty), added: false })));
+  const [amounts, setAmounts] = useState<Amounts>(() => ({
+    canteen: entered ? text(initial.canteen) : "",
+    parking: entered ? text(initial.parking) : "",
+    other: entered ? text(initial.other) : "",
+  }));
+  const [online, setOnline] = useState(entered ? text(initial.online) : "");
+  const [is3d, setIs3d] = useState(initial.is3d);
   const [notRun, setNotRun] = useState<string | null>(null);
-  const lines = linesOf(rows);
-  // A half-typed number counts as nothing until it's a number.
-  const totals = showTotals(lines);
-  const audience = ticketsSold(lines.tickets);
-
-  const change = (kind: Kind, i: number, part: Partial<Row>) =>
-    setRows((r) => ({ ...r, [kind]: r[kind].map((row, j) => (j === i ? { ...row, ...part } : row)) }));
-  const add = (kind: Kind) => setRows((r) => ({ ...r, [kind]: [...r[kind], { name: "", price: "", sold: "", slots: null, added: true }] }));
-  const drop = (kind: Kind, i: number) => setRows((r) => ({ ...r, [kind]: r[kind].filter((_, j) => j !== i) }));
+  const sales: ShowSales = {
+    tickets: rows.map((r) => ({ item: r.name.trim(), price: value(r.price), qty: value(r.sold) })),
+    canteen: Number(amounts.canteen),
+    parking: Number(amounts.parking),
+    other: Number(amounts.other),
+    online: Number(online),
+    is3d,
+    mc: initial.mc,
+  };
+  const totals = showTotals(sales);
+  const audience = ticketsSold(sales.tickets);
+  const change = (i: number, part: Partial<Row>) => setRows((all) => all.map((row, j) => (j === i ? { ...row, ...part } : row)));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (notRun !== null) onDidNotRun(notRun.trim());
-    else onSave(lines);
+    else onSave(sales);
   };
 
   const small = `${field} px-2 py-1.5 text-right tabular-nums`;
@@ -84,57 +69,67 @@ export default function ShowEntryForm({
     <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-canvas p-4">
       {notRun === null ? (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
-            {PARTS.map((p) => (
-              <fieldset key={p.key} className={p.key === "tickets" ? "md:col-span-2" : ""}>
-                <legend className="mb-1.5 text-xs font-semibold text-strong">{p.title}</legend>
-                <table className="w-full">
-                  <thead>
-                    <tr className="text-xs text-faint">
-                      <th className="pb-1 text-left font-medium">{p.name}</th>
-                      <th className="w-24 pb-1 text-right font-medium">{p.price} (₹)</th>
-                      <th className="w-24 pb-1 text-right font-medium">{p.sold}</th>
-                      <th className="w-24 pb-1 text-right font-medium">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows[p.key].map((r, i) => (
-                      <tr key={i}>
-                        <td className="py-1 pr-2 text-sm text-body">
-                          {r.added ? (
-                            <span className="flex items-center gap-1">
-                              <input aria-label={`${p.title}: ${p.name}`} value={r.name} maxLength={60} onChange={(e) => change(p.key, i, { name: e.target.value })} className={`${field} px-2 py-1.5`} />
-                              <button type="button" aria-label="Remove this line" onClick={() => drop(p.key, i)} className="rounded px-1.5 text-faint hover:text-rose-600">×</button>
-                            </span>
-                          ) : (
-                            <>
-                              {r.name}
-                              {r.slots ? <span className="block text-xs text-faint">{count(r.slots)} spaces</span> : null}
-                            </>
-                          )}
-                        </td>
-                        <td className="py-1 pr-2">
-                          <input aria-label={`${r.name || p.name} ${p.price}`} inputMode="decimal" value={r.price} onChange={(e) => change(p.key, i, { price: e.target.value })} className={small} />
-                        </td>
-                        <td className="py-1 pr-2">
-                          <input aria-label={`${r.name || p.name} ${p.sold}`} inputMode="numeric" value={r.sold} onChange={(e) => change(p.key, i, { sold: e.target.value })} className={small} />
-                        </td>
-                        <td className="py-1 text-right text-sm tabular-nums text-body">{rs(lineAmount(value(r.price), value(r.sold)))}</td>
-                      </tr>
-                    ))}
-                    {!rows[p.key].length && (
-                      <tr>
-                        <td colSpan={4} className="py-1 text-sm text-faint">None at this theatre.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-                <button type="button" onClick={() => add(p.key)} className="mt-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-                  + Add a line
-                </button>
-              </fieldset>
+          <fieldset>
+            <legend className="mb-1.5 text-xs font-semibold text-strong">Tickets</legend>
+            <table className="w-full">
+              <thead>
+                <tr className="text-xs text-faint">
+                  <th className="pb-1 text-left font-medium">Class</th>
+                  <th className="w-24 pb-1 text-right font-medium">Price (₹)</th>
+                  <th className="w-24 pb-1 text-right font-medium">Sold</th>
+                  <th className="w-24 pb-1 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i}>
+                    <td className="py-1 pr-2 text-sm text-body">
+                      {r.added ? (
+                        <span className="flex items-center gap-1">
+                          <input aria-label="Seat class" value={r.name} maxLength={60} onChange={(e) => change(i, { name: e.target.value })} className={`${field} px-2 py-1.5`} />
+                          <button type="button" aria-label="Remove this class" onClick={() => setRows((all) => all.filter((_, j) => j !== i))} className="rounded px-1.5 text-faint hover:text-rose-600">×</button>
+                        </span>
+                      ) : (
+                        r.name
+                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      <input aria-label={`${r.name || "Class"} price`} inputMode="decimal" value={r.price} onChange={(e) => change(i, { price: e.target.value.replace(/[^\d.]/g, "") })} className={small} />
+                    </td>
+                    <td className="py-1 pr-2">
+                      <input aria-label={`${r.name || "Class"} sold`} inputMode="numeric" value={r.sold} onChange={(e) => change(i, { sold: digits(e.target.value) })} className={small} />
+                    </td>
+                    <td className="py-1 text-right text-sm tabular-nums text-body">{rs(lineAmount(value(r.price), value(r.sold)))}</td>
+                  </tr>
+                ))}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={4} className="py-1 text-sm text-faint">No seat classes at this theatre yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <button type="button" onClick={() => setRows((all) => [...all, { name: "", price: "", sold: "", added: true }])} className="mt-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+              + Add a class
+            </button>
+          </fieldset>
+          <label className="flex items-center gap-2 text-sm text-body">
+            <input type="checkbox" checked={is3d} onChange={(e) => setIs3d(e.target.checked)} className="h-4 w-4 accent-brand-600" />
+            3D show <span className="text-xs text-faint">GST is 18% on all its tickets</span>
+          </label>
+          <div className="grid grid-cols-3 gap-3">
+            {AMOUNTS.map((a) => (
+              <label key={a.key} className="block">
+                <span className="mb-1 block text-xs font-semibold text-strong">{a.title} (₹)</span>
+                <input inputMode="numeric" value={amounts[a.key]} placeholder="0" onChange={(e) => setAmounts((x) => ({ ...x, [a.key]: digits(e.target.value) }))} className={small} />
+              </label>
             ))}
           </div>
+          <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-xs font-semibold text-strong">Paid online (₹)</span>
+            <input inputMode="numeric" value={online} placeholder="0" onChange={(e) => setOnline(digits(e.target.value))} className={`${small} !w-32`} />
+            <span className="text-xs text-faint">Of everything above, what came by UPI, card or a booking app.</span>
+          </label>
           <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-3 text-sm text-faint">
             <span>
               <b className={`tabular-nums ${seats && audience > seats ? "text-rose-600" : "text-strong"}`}>{count(audience)}</b>
@@ -143,6 +138,7 @@ export default function ShowEntryForm({
             <span><b className="tabular-nums text-strong">{rs(totals.ticketTotal)}</b> gross</span>
             <span><b className="tabular-nums text-strong">{rs(totals.ticketGst)}</b> GST</span>
             <span><b className="tabular-nums text-strong">{rs(totals.income)}</b> collected in all</span>
+            <span><b className={`tabular-nums ${sales.online > totals.income ? "text-rose-600" : "text-strong"}`}>{rs(round2(totals.income - sales.online))}</b> in cash</span>
           </p>
         </>
       ) : (

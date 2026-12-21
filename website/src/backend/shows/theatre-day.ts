@@ -5,30 +5,25 @@ import { isoDate } from "@/backend/core/input";
 import { dayName, getMovie } from "@/backend/movies";
 import { getSetup, getTheatre } from "@/backend/theatres";
 import { shareOf, weekOf } from "@/shared/deals";
-import { showTotals, ticketsSold, type ShowLines } from "@/shared/lines";
+import { NOTHING_SOLD, showTotals, ticketsSold } from "@/shared/lines";
 import { round2 } from "@/shared/money";
-import { linesOf, SHOW, SHOW_FROM, slotId, totalsOf, type ShowRow, type ShowStatus } from "./common";
-import { startingLinesAt } from "./rep";
+import { salesOf, SHOW, SHOW_FROM, slotId, totalsOf, type ShowRow, type ShowStatus } from "./common";
+import { startingTicketsAt } from "./save";
 
-// One movie at one theatre on one day, as the office sees it when it opens a theatre in the daily report:
+// One movie at one theatre on one day, as an admin sees it on opening a theatre in the daily report:
 // every show time, what was entered for the movie, and how the day's money is shared.
 
-/** NONE: nothing entered for the movie. WAITING: shows for the office to approve. */
+/** NONE: nothing entered for the movie. WAITING: shows to approve. */
 export type DayStatus = "NONE" | "WAITING" | "SENT_BACK" | "APPROVED";
 
-const NOTHING: ShowLines = { tickets: [], canteen: [], parking: [], other: [] };
 const money = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 const rupees = (n: number) => `₹${money.format(n)}`;
 
-/**
- * canRun: the role enters and approves shows, and sees the managers' and representatives' numbers.
- * withDeals: the booking's terms and the share, for those who may see bookings.
- */
-export async function theatreDay(movieId: string, theatreId: string, day: string, opts: { canRun: boolean; withDeals: boolean }) {
+export async function theatreDay(movieId: string, theatreId: string, day: string) {
   const date = isoDate(day);
   const today = todayInIndia();
   const [movie, theatre] = await Promise.all([getMovie(movieId), getTheatre(theatreId)]);
-  const [setup, runs, entered, closed, people, bookings] = await Promise.all([
+  const [setup, runs, entered, closed, managers, bookings] = await Promise.all([
     getSetup(theatreId),
     movieRuns(movieId),
     query<ShowRow>(`SELECT ${SHOW} FROM ${SHOW_FROM} WHERE s.theatre_id = $1 AND s.date = $2`, [theatreId, date]),
@@ -36,20 +31,17 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
       theatreId,
       date,
     ]),
-    query<{ name: string | null; phone: string | null; kind: string }>(
-      `SELECT r.name, r.phone, r.kind FROM reps r
-        WHERE r.status = 'approved'
-          AND (r.id IN (SELECT rep_id FROM manager_theatres WHERE theatre_id = $1)
-               OR r.id IN (SELECT rep_id FROM assignments WHERE theatre_id::text = $1))
-        ORDER BY r.kind, r.name`,
+    query<{ name: string | null; phone: string | null }>(
+      `SELECT r.name, r.phone FROM managers r
+        WHERE r.status = 'approved' AND r.id IN (SELECT manager_id FROM manager_theatres WHERE theatre_id = $1) ORDER BY r.name`,
       [theatreId]
     ),
-    opts.withDeals ? listBookings({ movieId }) : Promise.resolve([]),
+    listBookings({ movieId }),
   ]);
 
   const usual = new Map(setup.timings.map((t) => [t.key, t.time]));
   const shows = entered.map((r) => {
-    const lines = linesOf(r);
+    const sales = salesOf(r);
     const mine = r.movie_id === movieId;
     return {
       id: r.id,
@@ -69,10 +61,10 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
       enteredBy: r.entered_by,
       decidedBy: r.decider || r.decided_by,
       seats: r.seats,
-      audience: ticketsSold(lines.tickets),
+      audience: ticketsSold(sales.tickets),
       // Another movie's money isn't this report's business.
-      ...(mine ? lines : NOTHING),
-      ...showTotals(mine ? lines : NOTHING),
+      ...(mine ? sales : NOTHING_SOLD),
+      ...showTotals(mine ? sales : NOTHING_SOLD),
     };
   });
   type Slot = (typeof shows)[number];
@@ -98,8 +90,8 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
         decidedBy: null,
         seats: screen.seats,
         audience: 0,
-        ...NOTHING,
-        ...showTotals(NOTHING),
+        ...NOTHING_SOLD,
+        ...showTotals(NOTHING_SOLD),
       }))
   );
   const order = new Map(theatre.screens.map((s, i) => [s.id, i]));
@@ -118,17 +110,19 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
 
   // Why shows can't be entered, if they can't. A show already entered stays open to corrections.
   const why =
-    date > today
-      ? "This day hasn't come yet."
-      : movie.status === "finished"
-        ? "This movie has finished, so its shows can't be entered."
-        : movie.status === "setting_up" || (!!movie.releaseOn && movie.releaseOn > date)
-          ? "This movie hadn't opened on this day."
-          : !theatre.screens.length
-            ? "This theatre has no screens. Add them in Theatres first."
-            : !mine.length && !bookedHere(runs, movieId, theatreId, date)
-              ? "This movie isn't booked at this theatre on this day."
-              : null;
+    theatre.removed
+      ? "This theatre has been deleted, so its shows can't be changed."
+      : date > today
+        ? "This day hasn't come yet."
+        : movie.status === "finished"
+          ? "This movie has finished, so its shows can't be entered."
+          : movie.status === "setting_up" || (!!movie.releaseOn && movie.releaseOn > date)
+            ? "This movie hadn't opened on this day."
+            : !theatre.screens.length
+              ? "This theatre has no screens. Add them in Theatres first."
+              : !mine.length && !bookedHere(runs, movieId, theatreId, date)
+                ? "This movie isn't booked at this theatre on this day."
+                : null;
 
   const ran = mine.filter((s) => !s.reason);
   const sums = totalsOf(mine);
@@ -139,7 +133,9 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
         seats: ran.reduce((n, s) => n + s.seats, 0),
         gross: sums.ticketTotal,
         gst: sums.ticketGst,
-        nett: round2(sums.ticketTotal - sums.ticketGst),
+        /** The maintenance charge, before its GST. */
+        mc: round2(sums.ticketTotal - sums.ticketGst - sums.ticketNett),
+        nett: sums.ticketNett,
         canteen: sums.canteenTotal,
         parking: sums.parkingTotal,
         other: sums.otherTotal,
@@ -158,13 +154,7 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
     movie: { id: movie.id, name: movie.name, status: movie.status },
     theatre: { id: theatre.id, name: theatre.name, centre: theatre.centre, district: theatre.district, type: theatre.type },
     /** Who enters this theatre's shows on the phone. */
-    people: people.map((p) => ({
-      name: p.name ?? "",
-      kind: p.kind === "manager" ? ("manager" as const) : ("rep" as const),
-      phone: opts.canRun ? (p.phone ?? "") : "",
-    })),
-    /** Whether this person may enter, approve and send back shows. */
-    canRun: opts.canRun,
+    managers: managers.map((p) => ({ name: p.name ?? "", phone: p.phone ?? "" })),
     closedAt: closed[0]?.closed_at.toISOString() ?? null,
     closedBy: closed[0]?.closed_by ?? null,
     status,
@@ -172,13 +162,13 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
     why,
     screens: theatre.screens,
     shows: slots,
-    /** What a new show starts with: the prices at this theatre. */
-    starting: why ? NOTHING : await startingLinesAt(theatreId, movieId),
+    /** The seat classes a new show starts with, at this theatre's prices. */
+    starting: why ? [] : await startingTicketsAt(theatreId, movieId),
+    /** The maintenance charge in each of its tickets. */
+    mc: theatre.mc,
     figures,
-    /** Null when the movie has no booking here that day, or the role can't see deals. */
+    /** Null when the movie has no booking here that day. */
     deal,
-    /** Whether the role may see deals at all, so the page can say why there's none. */
-    dealsShown: opts.withDeals,
   };
 }
 export type TheatreDay = Awaited<ReturnType<typeof theatreDay>>;

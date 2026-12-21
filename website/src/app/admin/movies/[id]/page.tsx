@@ -7,7 +7,6 @@ import type { MovieInfo } from "@/backend/movies";
 import type { Summary } from "@/backend/shows/office";
 import { api, messageOf, useApi } from "@/frontend/common/api";
 import { dayLabel } from "@/frontend/common/format";
-import { useCan } from "@/frontend/common/OfficeRole";
 import { card, danger, Notice, PageHead, secondary } from "@/frontend/common/ui";
 import MovieForm, { STATUS_NAMES } from "@/frontend/movies/MovieForm";
 import MovieReport from "@/frontend/movies/MovieReport";
@@ -17,7 +16,6 @@ import { MoviePrices } from "@/frontend/movies/MovieSections";
 export default function MoviePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { id } = useParams<{ id: string }>();
   const asked = use(searchParams);
-  const runs = useCan("run");
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pricing, setPricing] = useState(false);
@@ -51,11 +49,10 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
       <PageHead
         title={movie.name}
         actions={
-          runs &&
           !editing && (
             <>
               <button onClick={() => setPricing((p) => !p)} aria-expanded={pricing} className={secondary}>
-                {pricing ? "Hide prices" : "Prices at every theatre"}
+                {pricing ? "Hide ticket prices" : "Ticket prices"}
               </button>
               <Link href={`/admin/bookings?movie=${encodeURIComponent(id)}`} className={secondary}>Add booking</Link>
               <button onClick={() => setEditing(true)} className={secondary}>Edit movie</button>
@@ -81,9 +78,9 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
           />
         </div>
       )}
-      {runs && pricing && (
+      {pricing && (
         <div className={`${card} p-5`}>
-          <MoviePrices movie={movie} theatreId="" title="Prices at every theatre" />
+          <MoviePrices movie={movie} theatreId="" title="Ticket prices at every theatre" />
         </div>
       )}
 

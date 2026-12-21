@@ -1,42 +1,31 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Contact, Person } from "@/backend/people";
-import type { Rep } from "@/backend/reps";
+import type { Admin, Contact } from "@/backend/admins";
+import type { Manager } from "@/backend/managers";
 import { card, Notice, primary, secondary } from "@/frontend/common/ui";
-import { ROLES } from "@/shared/roles";
-
-const callUs = (c: Contact | null) => (c ? `\n\nQuestions? Call ${c.name || "the office"} on ${c.phone}.` : "");
-
-export const repMessage = (rep: Rep, theatres: string[], contact: Contact | null, password = "") =>
-  `Hello ${rep.name}, you can now send your shows on Cine Exhibitors.` +
-  (theatres.length ? `\n\nYour theatres: ${theatres.join(", ")}` : "") +
-  `\n\n1. Open the Cine Exhibitors app on your phone.` +
-  (rep.username
-    ? `\n2. Tap "Use a password".\n3. Username: ${rep.username}\nPassword: ${password || "the one the office gave you"}`
-    : `\n2. Sign in with this number: ${rep.phone}\n3. Type the 6-digit code.`) +
-  `\n4. When a show ends, tap it, choose the movie, and enter what sold. Then send it to the office.` +
-  callUs(contact);
 
 /** Past this many theatres, the message names a few and the app lists the rest. */
-const NAMED_IN_MESSAGE = 10;
+const NAMED = 10;
 
-export const managerMessage = (manager: Rep, theatres: string[], contact: Contact | null) =>
-  `Hello ${manager.name}, you can now enter your theatres' shows on Cine Exhibitors.` +
-  (theatres.length > NAMED_IN_MESSAGE
-    ? `\n\nYour ${theatres.length} theatres include ${theatres.slice(0, NAMED_IN_MESSAGE).join(", ")} and ${theatres.length - NAMED_IN_MESSAGE} more. The app lists them all.`
+export const managerMessage = (m: Manager, theatres: string[], contact: Contact | null, password = "") =>
+  `Hello ${m.name}, you can now enter your theatres' shows on Cine Exhibitors.` +
+  (theatres.length > NAMED
+    ? `\n\nYour ${theatres.length} theatres include ${theatres.slice(0, NAMED).join(", ")} and ${theatres.length - NAMED} more. The app lists them all.`
     : theatres.length
       ? `\n\nYour theatres: ${theatres.join(", ")}`
       : "") +
   `\n\n1. Open the Cine Exhibitors app on your phone.` +
-  `\n2. Sign in with this number: ${manager.phone}\n3. Type the 6-digit code.` +
-  `\n4. Tap a theatre, then a screen and a show, and enter what it sold. Send each show when it ends.` +
-  callUs(contact);
+  (m.username
+    ? `\n2. Username: ${m.username}\nPassword: ${password || "the one you were given"}\n3. Tap Sign in.`
+    : `\n2. Tap "Use my phone number" and type ${m.phone}\n3. Type the 6-digit code.`) +
+  `\n4. When a show ends, tap it, choose the movie, and type how many tickets sold. Then type the total from canteen and from parking, and send it.` +
+  (contact ? `\n\nQuestions? Call ${contact.name || "us"} on ${contact.phone}.` : "");
 
-export const officeMessage = (person: Person, password: string) =>
-  `Hello ${person.name || "there"}, you can now sign in to Cine Exhibitors.` +
-  `\n\nOpen: ${window.location.origin}/login\nEmail: ${person.email}\nPassword: ${password}` +
-  `\n\nYour role is ${ROLES[person.role].name}. ${ROLES[person.role].you}`;
+export const adminMessage = (a: Admin, password: string) =>
+  `Hello ${a.name || "there"}, you're now an admin on Cine Exhibitors.` +
+  `\n\nWebsite: ${window.location.origin}/login\nUsername: ${a.email}\nPassword: ${password}` +
+  `\n\nThe same username and password work in the phone app.`;
 
 /** A message that tells a person how to sign in, ready to send. */
 export default function ShareSignIn({ name, message, phone, onDone }: { name: string; message: string; phone?: string; onDone: () => void }) {

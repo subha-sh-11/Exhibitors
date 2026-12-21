@@ -17,4 +17,4 @@ export function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: "/api/rep/:path*" };
+export const config = { matcher: "/api/app/:path*" };

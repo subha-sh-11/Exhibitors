@@ -5,12 +5,14 @@ import type { ImportCheck } from "@/backend/theatres";
 import { api, messageOf } from "@/frontend/common/api";
 import Drawer, { Panel } from "@/frontend/common/Drawer";
 import { count } from "@/frontend/common/format";
+import { REGIONS } from "@/shared/regions";
 import { field, Label, Notice, primary, secondary } from "@/frontend/common/ui";
 
 /** Adds theatres from the distributors' centres list. It shows what it would add before adding anything. */
 export default function ImportDrawer({ onClose, onAdded }: { onClose: () => void; onAdded: () => Promise<unknown> }) {
   const [file, setFile] = useState<File | null>(null);
   const [firstDistrict, setFirstDistrict] = useState("Hyderabad");
+  const [region, setRegion] = useState<string>(REGIONS[0]);
   const [sheet, setSheet] = useState("");
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,6 +26,7 @@ export default function ImportDrawer({ onClose, onAdded }: { onClose: () => void
       const body = new FormData();
       body.set("file", file);
       body.set("firstDistrict", firstDistrict);
+      body.set("region", region);
       body.set("sheet", sheet);
       if (save) body.set("save", "1");
       const result = await api<ImportCheck>("/api/theatres/import", { method: "POST", body });
@@ -85,6 +88,13 @@ export default function ImportDrawer({ onClose, onAdded }: { onClose: () => void
             className="block w-full text-sm text-body file:mr-3 file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:py-2 file:text-sm file:font-medium file:text-body hover:file:bg-chip"
           />
           <div className="grid gap-3 sm:grid-cols-2">
+            <Label text="Region">
+              <select className={field} value={region} onChange={(e) => { setRegion(e.target.value); changed(); }}>
+                {REGIONS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </Label>
             <Label text="District before the first DIST row">
               <input className={field} value={firstDistrict} maxLength={80} onChange={(e) => { setFirstDistrict(e.target.value); changed(); }} />
             </Label>

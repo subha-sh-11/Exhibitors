@@ -1,12 +1,12 @@
-import { answer, readBody, requireRight } from "@/backend/http";
+import { answer, readBody, requireAdmin } from "@/backend/http";
 import { getSetup, getTheatre, saveSetup } from "@/backend/theatres";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// A theatre's usual canteen, parking and other prices, and its show timings.
+// A theatre's usual ticket prices, and its show timings.
 export const GET = (_req: Request, { params }: Ctx) =>
   answer(async () => {
-    await requireRight("run");
+    await requireAdmin();
     const { id } = await params;
     await getTheatre(id);
     return getSetup(id);
@@ -14,6 +14,6 @@ export const GET = (_req: Request, { params }: Ctx) =>
 
 export const PUT = (req: Request, { params }: Ctx) =>
   answer(async () => {
-    const by = await requireRight("run");
+    const { email: by } = await requireAdmin();
     return saveSetup((await params).id, await readBody(req), by);
   });

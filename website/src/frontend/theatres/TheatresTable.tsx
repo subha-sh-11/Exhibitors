@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Rep } from "@/backend/reps";
+import type { Manager } from "@/backend/managers";
 import type { TheatreSummary } from "@/backend/theatres";
 import { count, rs } from "@/frontend/common/format";
-import RowGroups, { Chevron, rowGrid } from "@/frontend/common/RowGroups";
-import { Flag } from "@/frontend/common/ui";
+import RowGroups, { rowGrid } from "@/frontend/common/RowGroups";
+import { danger, Flag, openLink, secondary } from "@/frontend/common/ui";
 import { ALL_THEATRES, districtsOf, matchesTheatre, pill, TheatreFilterBar } from "./TheatreFilters";
 
 export type Only = "all" | "noprice" | "nomanager";
@@ -19,16 +19,20 @@ export default function TheatresTable({
   only,
   onOnly,
   onOpen,
+  onEdit,
+  onDelete,
 }: {
   theatres: TheatreSummary[];
-  managersOf: (id: string) => Rep[];
+  managersOf: (id: string) => Manager[];
   only: Only;
   onOnly: (only: Only) => void;
   onOpen: (id: string) => void;
+  onEdit: (id: string) => void;
+  onDelete: (theatre: TheatreSummary) => void;
 }) {
   const [filter, setFilter] = useState(ALL_THEATRES);
 
-  const districts = useMemo(() => districtsOf(theatres), [theatres]);
+  const districts = useMemo(() => districtsOf(theatres, filter.region), [theatres, filter.region]);
   const counts = {
     noprice: theatres.filter(missingPrice).length,
     nomanager: theatres.filter((t) => !managersOf(t.id).length).length,
@@ -68,7 +72,7 @@ export default function TheatresTable({
 
       <RowGroups
         // Capped widths, so a wide screen doesn't open gaps between the columns. The managers take what's left.
-        columns="minmax(0,22rem) minmax(0,30rem) 11rem minmax(10rem,1fr) 4rem"
+        columns="minmax(0,22rem) minmax(0,30rem) 11rem minmax(7rem,1fr) 9rem"
         head={["Theatre", "Ticket prices", "Seats and full house", "Managers"]}
         groups={groups}
         noun={["theatre", "theatres"]}
@@ -76,14 +80,14 @@ export default function TheatresTable({
         row={(t) => {
           const managers = managersOf(t.id);
           return (
-            <button key={t.id} type="button" onClick={() => onOpen(t.id)} className={`${rowGrid} w-full border-b border-line px-5 py-3.5 text-left last:border-0 hover:bg-muted`}>
+            <div key={t.id} className={`${rowGrid} relative border-b border-line px-5 py-3.5 last:border-0 hover:bg-muted`}>
               <span className="min-w-0">
                 <span className="flex items-baseline gap-3">
                   {t.no != null && <span className="w-6 shrink-0 text-sm tabular-nums text-faint">{t.no}</span>}
-                  <b className="truncate text-sm font-semibold text-strong">{t.name}</b>
+                  <button type="button" onClick={() => onOpen(t.id)} className={`${openLink} truncate text-left text-sm !font-semibold`}>{t.name}</button>
                 </span>
                 <span className={`block truncate text-xs text-faint ${t.no != null ? "pl-9" : ""}`}>
-                  {[t.centre, t.district].filter(Boolean).join(", ") || "No place"} · {t.screens.length} {t.screens.length === 1 ? "screen" : "screens"}
+                  {[...new Set([t.centre, t.district, t.region].filter(Boolean))].join(", ")} · {t.screens.length} {t.screens.length === 1 ? "screen" : "screens"}
                 </span>
               </span>
               <span className="flex flex-wrap gap-1.5">
@@ -104,10 +108,11 @@ export default function TheatresTable({
                 {t.fullHouse > 0 && <span className="block text-xs tabular-nums text-faint">{rs(t.fullHouse)}</span>}
               </span>
               <span className="line-clamp-2 text-sm text-body">{managers.length ? managers.map((m) => m.name).join(", ") : <Flag>No manager</Flag>}</span>
-              <span className="hidden justify-end text-faint md:flex">
-                <Chevron />
+              <span className="relative z-10 flex gap-1 md:justify-end">
+                <button type="button" aria-label={`Edit ${t.name}`} onClick={() => onEdit(t.id)} className={`${secondary} !px-2.5 !py-1.5`}>Edit</button>
+                <button type="button" aria-label={`Delete ${t.name}`} onClick={() => onDelete(t)} className={`${danger} !px-2.5 !py-1.5`}>Delete</button>
               </span>
-            </button>
+            </div>
           );
         }}
       />

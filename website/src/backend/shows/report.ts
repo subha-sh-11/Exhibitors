@@ -17,6 +17,7 @@ type SumRow = {
   waiting: string;
   gross: string;
   gst: string;
+  nett: string;
   audience: string;
   canteen: string;
   parking: string;
@@ -38,14 +39,14 @@ function bookingOn(list: Booking[], date: string): Booking | undefined {
 
 /**
  * Every theatre the movie plays at: its booked theatres and any with shows, or every theatre while it
- * has no booking. Gross is what the tickets sold for, GST included; nett is that less the GST. The run
- * adds up every day up to and including this one. Deals are only for those who may see bookings.
+ * has no booking. A deleted theatre is there only for the shows it had. Gross is what the tickets sold for, GST included; nett is that less the GST and
+ * the maintenance charge. The run adds up every day up to and including this one.
  */
-export async function movieReport(movieId: string, day: string | null, withDeals: boolean) {
+export async function movieReport(movieId: string, day: string | null) {
   const movie = await getMovie(movieId);
   const today = todayInIndia();
   const [theatres, numbers, bookings, [span]] = await Promise.all([
-    listTheatres(),
+    listTheatres({ withDeleted: true }),
     query<{ id: string; sno: number | null }>("SELECT id::text AS id, sno FROM theatres"),
     listBookings({ movieId }),
     query<{ first: string | null; last: string | null }>(
@@ -67,6 +68,7 @@ export async function movieReport(movieId: string, day: string | null, withDeals
             COUNT(*) FILTER (WHERE s.date = $2 AND s.status IN ('SUBMITTED', 'DID_NOT_RUN')) AS waiting,
             COALESCE(SUM(s.ticket_total) FILTER (WHERE s.date = $2), 0) AS gross,
             COALESCE(SUM(s.ticket_gst) FILTER (WHERE s.date = $2), 0) AS gst,
+            COALESCE(SUM(s.ticket_nett) FILTER (WHERE s.date = $2), 0) AS nett,
             COALESCE(SUM(a.n) FILTER (WHERE s.date = $2), 0) AS audience,
             COALESCE(SUM(s.canteen_total) FILTER (WHERE s.date = $2), 0) AS canteen,
             COALESCE(SUM(s.parking_total) FILTER (WHERE s.date = $2), 0) AS parking,
@@ -88,26 +90,27 @@ export async function movieReport(movieId: string, day: string | null, withDeals
   for (const b of bookings) booked.set(b.theatreId, [...(booked.get(b.theatreId) ?? []), b]);
 
   const rows = theatres
-    .filter((t) => !bookings.length || booked.has(t.id) || byTheatre.has(t.id))
+    .filter((t) => byTheatre.has(t.id) || (!t.removed && (!bookings.length || booked.has(t.id))))
     .map((t) => {
       const s = byTheatre.get(t.id);
       const n = (v: string | undefined) => round2(Number(v ?? 0));
-      const [gross, gst, canteen, parking, other] = [s?.gross, s?.gst, s?.canteen, s?.parking, s?.other].map(n);
+      const [gross, gst, nett, canteen, parking, other] = [s?.gross, s?.gst, s?.nett, s?.canteen, s?.parking, s?.other].map(n);
       return {
         id: t.id,
         /** Its number in the centres list it was imported from. */
         no: sno.get(t.id) ?? null,
         name: t.name,
         place: t.centre,
+        region: t.region,
         district: t.district,
         type: t.type,
         screens: t.screens.length,
-        deal: withDeals ? (bookingOn(booked.get(t.id) ?? [], date)?.termsText ?? null) : null,
+        deal: bookingOn(booked.get(t.id) ?? [], date)?.termsText ?? null,
         shows: Number(s?.shows ?? 0),
         waiting: Number(s?.waiting ?? 0),
         gross,
         gst,
-        nett: round2(gross - gst),
+        nett,
         audience: Number(s?.audience ?? 0),
         canteen,
         parking,
@@ -126,7 +129,7 @@ export async function movieReport(movieId: string, day: string | null, withDeals
         a.name.localeCompare(b.name)
     );
 
-  return { movie, today, date, days, booked: bookings.length > 0, deals: withDeals && bookings.length > 0, theatres: rows };
+  return { movie, today, date, days, booked: bookings.length > 0, theatres: rows };
 }
 export type MovieReport = Awaited<ReturnType<typeof movieReport>>;
 export type ReportRow = MovieReport["theatres"][number];

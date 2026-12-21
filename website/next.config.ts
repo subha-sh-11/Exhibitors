@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // Loaded as it is: bundling it fails on parts we don't use.
+  serverExternalPackages: ["exceljs"],
   // Hide the dev-mode "N" indicator entirely (dev only; never in production).
   devIndicators: false,
 };

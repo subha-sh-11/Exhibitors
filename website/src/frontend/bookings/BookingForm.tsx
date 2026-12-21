@@ -63,7 +63,7 @@ export default function BookingForm({
   const movies = movieData?.movies.filter((m) => m.status !== "finished" || m.id === form.movieId) ?? [];
   const movie = movies.find((m) => m.id === form.movieId);
   const theatres = theatreData?.theatres ?? [];
-  const found = theatres.filter((t) => `${t.name} ${t.centre} ${t.district}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const found = theatres.filter((t) => `${t.name} ${t.centre} ${t.district} ${t.region}`.toLowerCase().includes(search.trim().toLowerCase()));
   const startsOn = form.startsOn || (booking ? "" : (movie?.releaseOn ?? ""));
 
   async function save(e: React.FormEvent) {
@@ -168,7 +168,7 @@ export default function BookingForm({
             </div>
           )}
           <p className="mt-1.5 max-w-xl text-sm text-faint">
-            Once a movie has a booking, representatives can enter its shows only at booked theatres, on booked days.
+            Once a movie has a booking, managers can enter its shows only at booked theatres, on booked days.
           </p>
         </div>
       )}

@@ -4,9 +4,9 @@ import { isoDate, words } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
 import { listTheatres } from "@/backend/theatres";
 import { showTotals } from "@/shared/lines";
-import { linesOf, SHOW, SHOW_FROM, SUMS, totalsFrom, totalsOf, type ShowRow, type Sums } from "./common";
+import { salesOf, SHOW, SHOW_FROM, SUMS, totalsFrom, totalsOf, type ShowRow, type Sums } from "./common";
 
-// Shows as the office sees them: what came in, and approving a show or sending it back.
+// Shows as an admin sees them: what came in, and approving a show or sending it back.
 
 const MAX_SHOWS = 5000;
 
@@ -26,7 +26,7 @@ function whereOf(filter: ShowFilter) {
   return { where: where.length ? `WHERE ${where.join(" AND ")}` : "", args };
 }
 
-/** Income between two dates, added up by day, movie and theatre. */
+/** Income between two dates, added up by day, movie, theatre and region. */
 export async function officeSummary(filter: ShowFilter) {
   const { where, args } = whereOf(filter);
   type Sum = Sums & { key: string; name: string | null; shows: string; waiting: string };
@@ -53,10 +53,11 @@ export async function officeSummary(filter: ShowFilter) {
       };
     });
   const most = "SUM(s.ticket_total + s.canteen_total + s.parking_total + s.other_total) DESC, 2";
-  const [days, movies, theatres] = await Promise.all([
+  const [days, movies, theatres, regions] = await Promise.all([
     by("s.date::text", "NULL::text", "1"),
     by("s.movie_id", "m.name", most),
     by("s.theatre_id", "t.theatre", most),
+    by("COALESCE(t.region, '')", "COALESCE(t.region, 'A removed theatre')", most),
   ]);
   return {
     total: {
@@ -67,6 +68,7 @@ export async function officeSummary(filter: ShowFilter) {
     days,
     movies,
     theatres,
+    regions,
   };
 }
 export type Summary = Awaited<ReturnType<typeof officeSummary>>;
@@ -77,11 +79,8 @@ export async function officeToday() {
   const today = todayInIndia();
   const [theatres, covered, closed, entered] = await Promise.all([
     listTheatres(),
-    // A manager or a representative who can sign in enters its shows.
-    query<{ id: string }>(
-      `SELECT a.theatre_id::text AS id FROM assignments a JOIN reps r ON r.id = a.rep_id AND r.status = 'approved'
-       UNION SELECT m.theatre_id FROM manager_theatres m JOIN reps r ON r.id = m.rep_id AND r.status = 'approved'`
-    ),
+    // A manager who can sign in enters its shows.
+    query<{ id: string }>("SELECT DISTINCT m.theatre_id AS id FROM manager_theatres m JOIN managers r ON r.id = m.manager_id AND r.status = 'approved'"),
     query<{ id: string }>("SELECT theatre_id AS id FROM exhibitor_days WHERE date = $1", [today]),
     query<{ id: string }>("SELECT DISTINCT theatre_id AS id FROM exhibitor_shows WHERE date = $1", [today]),
   ]);
@@ -93,11 +92,11 @@ export async function officeToday() {
 }
 export type Today = Awaited<ReturnType<typeof officeToday>>;
 
-/** Shows between two dates, newest first, with every line. Only those who approve get the number of whoever sent it. */
-export async function officeShows(filter: ShowFilter, withPhones: boolean) {
+/** Shows between two dates, newest first, with what each sold. */
+export async function officeShows(filter: ShowFilter) {
   const { where, args } = whereOf(filter);
-  const rows = await query<ShowRow & { theatre_name: string | null; theatre_place: string | null }>(
-    `SELECT ${SHOW}, t.theatre AS theatre_name, concat_ws(', ', nullif(t.centre, ''), nullif(t.district, '')) AS theatre_place
+  const rows = await query<ShowRow & { theatre_name: string | null; theatre_place: string | null; region: string | null }>(
+    `SELECT ${SHOW}, t.theatre AS theatre_name, concat_ws(', ', nullif(t.centre, ''), nullif(t.district, '')) AS theatre_place, t.region
        FROM ${SHOW_FROM}
        LEFT JOIN theatres t ON t.id::text = s.theatre_id
       ${where}
@@ -116,6 +115,7 @@ export async function officeShows(filter: ShowFilter, withPhones: boolean) {
       theatreName: r.theatre_name ?? "",
       /** Where it is: its centre and district. */
       theatrePlace: r.theatre_place ?? "",
+      region: r.region ?? "",
       screenName: r.screen_name,
       seats: r.seats,
       movieId: r.movie_id,
@@ -124,10 +124,10 @@ export async function officeShows(filter: ShowFilter, withPhones: boolean) {
       reason: r.reason,
       note: r.note,
       enteredBy: r.entered_by,
-      enteredByPhone: withPhones ? (r.rep_phone ?? "") : "",
+      enteredByPhone: r.manager_phone ?? "",
       decidedBy: r.decider || r.decided_by,
-      ...linesOf(r),
-      ...showTotals(linesOf(r)),
+      ...salesOf(r),
+      ...showTotals(salesOf(r)),
     })),
   };
 }
@@ -155,7 +155,7 @@ export async function decideShows(body: Record<string, unknown>, by: string): Pr
     );
     return { changed: rows.length };
   }
-  // Approved shows waiting again, so the office can correct them.
+  // Approved shows waiting again, so an admin can correct them.
   if (body.action === "reopen") {
     const rows = await query(
       `UPDATE exhibitor_shows SET status = CASE WHEN reason IS NULL THEN 'SUBMITTED' ELSE 'DID_NOT_RUN' END, decided_by = NULL, note = NULL

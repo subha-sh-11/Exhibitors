@@ -228,11 +228,11 @@ export type ImportResult = {
 export async function saveImported(
   db: Db,
   theatres: ImportedTheatre[],
-  start: { prices: Record<string, unknown>; timings: unknown[]; by: string }
+  start: { region: string; timings: unknown[]; by: string }
 ): Promise<ImportResult> {
   const keyOf = (name: string, centre: string) => `${name}|${centre}`.trim().toLowerCase();
   await db.query("SELECT pg_advisory_xact_lock(724012)");
-  const { rows: have } = await db.query<{ theatre: string | null; centre: string | null }>("SELECT theatre, centre FROM theatres");
+  const { rows: have } = await db.query<{ theatre: string | null; centre: string | null }>("SELECT theatre, centre FROM theatres WHERE removed_at IS NULL");
   const known = new Set(have.map((r) => keyOf(r.theatre ?? "", r.centre ?? "")));
   const { rows: top } = await db.query<{ id: string | number }>("SELECT COALESCE(MAX(id), 0) AS id FROM theatres");
   let next = Number(top[0].id);
@@ -253,8 +253,8 @@ export async function saveImported(
       slabs: s.classes.map((c) => ({ name: c.name, rate: c.rate, aud: c.seats })),
     }));
     await db.query(
-      `INSERT INTO theatres (id, sno, district, centre, theatre, format, type, screen_count, capacity, hfc_total, screens)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      `INSERT INTO theatres (id, sno, district, centre, theatre, format, type, screen_count, capacity, hfc_total, screens, region)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [
         id,
         t.no,
@@ -267,9 +267,10 @@ export async function saveImported(
         screens.reduce((n, s) => n + s.hfa, 0),
         Math.round(screens.reduce((n, s) => n + s.hfc, 0)),
         JSON.stringify(screens),
+        start.region,
       ]
     );
-    const prices = { ...start.prices, tickets: t.prices.map((p) => ({ item: p.name, price: p.rate })) };
+    const prices = { tickets: t.prices.map((p) => ({ item: p.name, price: p.rate })) };
     await db.query(
       `INSERT INTO exhibitor_theatres (theatre_id, prices, timings, updated_at, updated_by) VALUES ($1,$2,$3,$4,$5)
        ON CONFLICT (theatre_id) DO NOTHING`,

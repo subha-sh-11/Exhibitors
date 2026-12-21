@@ -2,36 +2,71 @@
 // new column is a new line here: ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
 
 export const TABLES = `
+  -- A database from when there were representatives: they're managers now. Nothing happens on a new one.
+  DO $$
+  DECLARE t TEXT;
+  BEGIN
+    IF to_regclass('reps') IS NOT NULL AND to_regclass('managers') IS NULL THEN
+      ALTER TABLE reps RENAME TO managers;
+      ALTER INDEX IF EXISTS reps_username RENAME TO managers_username;
+      FOR t IN SELECT table_name FROM information_schema.columns
+                WHERE table_schema = current_schema() AND column_name = 'rep_id'
+                  AND table_name IN ('manager_theatres', 'exhibitor_shows', 'exhibitor_sessions') LOOP
+        EXECUTE format('ALTER TABLE %I RENAME COLUMN rep_id TO manager_id', t);
+      END LOOP;
+      DROP TABLE IF EXISTS removed_reps;
+    END IF;
+  END $$;
+
   CREATE TABLE IF NOT EXISTS theatres (
     id INTEGER PRIMARY KEY, sno INTEGER, district TEXT, centre TEXT, theatre TEXT,
     format TEXT, type TEXT, screen_count INTEGER, capacity INTEGER, hfc_total BIGINT,
     terms TEXT, screens JSONB
   );
-  CREATE TABLE IF NOT EXISTS reps (
+  -- One of the regions in src/shared/regions.ts.
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS region TEXT NOT NULL DEFAULT 'Telangana';
+  -- For the daily report. mc is the maintenance charge in each ticket's price, and rent_week the theatre's rent.
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS mc NUMERIC(6,2) NOT NULL DEFAULT 5;
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS rent_week NUMERIC(14,2) NOT NULL DEFAULT 0;
+  -- The cash already at the theatre when its cash book began, and the admin who typed it.
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS cash_start NUMERIC(14,2) NOT NULL DEFAULT 0;
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS cash_start_by TEXT NOT NULL DEFAULT '';
+  -- Deleted by an admin: out of every list, but kept so its past shows still have a name and it can be brought back.
+  ALTER TABLE theatres ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+  -- Managers sign in on the phone app and enter their theatres' shows.
+  CREATE TABLE IF NOT EXISTS managers (
     id TEXT PRIMARY KEY, name TEXT, email TEXT, phone TEXT, region TEXT, color TEXT,
     status TEXT, role_id TEXT, password_hash TEXT
   );
-  ALTER TABLE reps ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
-  -- For representatives who sign in with a password instead of a code.
-  ALTER TABLE reps ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT '';
-  ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_tries INTEGER NOT NULL DEFAULT 0;
-  ALTER TABLE reps ADD COLUMN IF NOT EXISTS wrong_at TIMESTAMPTZ;
-  CREATE UNIQUE INDEX IF NOT EXISTS reps_username ON reps (username) WHERE username <> '';
-  -- A manager signs in on the phone app like a representative, but only looks at their theatres.
-  ALTER TABLE reps ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'rep';
-  -- People who sign in to the website. office_role is one of those in roles.ts; with none, they can only look.
+  ALTER TABLE managers ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
+  -- For managers who sign in with a password instead of a code.
+  ALTER TABLE managers ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT '';
+  ALTER TABLE managers ADD COLUMN IF NOT EXISTS wrong_tries INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE managers ADD COLUMN IF NOT EXISTS wrong_at TIMESTAMPTZ;
+  ALTER TABLE managers DROP COLUMN IF EXISTS kind;
+  CREATE UNIQUE INDEX IF NOT EXISTS managers_username ON managers (username) WHERE username <> '';
+  -- Admins besides the owner, whose own sign-in is in .env.local.
   CREATE TABLE IF NOT EXISTS app_users (
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT DEFAULT '',
     password_hash TEXT NOT NULL, created_at BIGINT NOT NULL
   );
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS office_role TEXT;
+  -- Anyone from when the office had other roles can't sign in any more.
+  DELETE FROM app_users WHERE office_role IS DISTINCT FROM 'admin';
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_at BIGINT;
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
   CREATE TABLE IF NOT EXISTS exhibitor_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
-  CREATE TABLE IF NOT EXISTS assignments (theatre_id TEXT PRIMARY KEY, rep_id TEXT NOT NULL);
-  -- A manager's theatres. Unlike a representative's, a theatre can have more than one manager.
-  CREATE TABLE IF NOT EXISTS manager_theatres (rep_id TEXT NOT NULL, theatre_id TEXT NOT NULL, PRIMARY KEY (rep_id, theatre_id));
+  -- A manager's theatres. A theatre can have more than one manager.
+  CREATE TABLE IF NOT EXISTS manager_theatres (manager_id TEXT NOT NULL, theatre_id TEXT NOT NULL, PRIMARY KEY (manager_id, theatre_id));
+  -- The theatres representatives had.
+  DO $$ BEGIN
+    IF to_regclass('assignments') IS NOT NULL THEN
+      INSERT INTO manager_theatres (manager_id, theatre_id)
+        SELECT rep_id, theatre_id::text FROM assignments WHERE rep_id IN (SELECT id FROM managers) ON CONFLICT DO NOTHING;
+      DROP TABLE assignments;
+    END IF;
+  END $$;
   CREATE TABLE IF NOT EXISTS movies (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, release TEXT DEFAULT '',
     created_at BIGINT NOT NULL, owner_email TEXT
@@ -41,7 +76,7 @@ export const TABLES = `
   ALTER TABLE movies ADD COLUMN IF NOT EXISTS release_on DATE;
   ALTER TABLE movies ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'running';
 
-  -- A theatre's usual canteen, parking and other prices, and its show timings.
+  -- A theatre's usual ticket prices, and its show timings.
   CREATE TABLE IF NOT EXISTS exhibitor_theatres (
     theatre_id TEXT PRIMARY KEY,
     prices     JSONB NOT NULL,
@@ -49,7 +84,7 @@ export const TABLES = `
     updated_at BIGINT NOT NULL,
     updated_by TEXT
   );
-  -- A movie's own prices. theatre_id '' means every theatre.
+  -- A movie's own ticket prices. theatre_id '' means every theatre.
   CREATE TABLE IF NOT EXISTS exhibitor_movie_prices (
     movie_id   TEXT NOT NULL,
     theatre_id TEXT NOT NULL DEFAULT '',
@@ -58,7 +93,8 @@ export const TABLES = `
     updated_by TEXT,
     PRIMARY KEY (movie_id, theatre_id)
   );
-  -- One show on one screen. It has one movie and what the theatre earned on it.
+  -- One show on one screen. It has one movie and what the theatre earned on it: canteen, parking and other income
+  -- are one amount each. manager_id is empty when an admin entered it.
   CREATE TABLE IF NOT EXISTS exhibitor_shows (
     id            TEXT PRIMARY KEY,
     theatre_id    TEXT NOT NULL,
@@ -72,15 +108,12 @@ export const TABLES = `
     time_reason   TEXT,
     is_extra      BOOLEAN NOT NULL DEFAULT FALSE,
     status        TEXT NOT NULL,
-    canteen       JSONB NOT NULL DEFAULT '[]',
-    parking       JSONB NOT NULL DEFAULT '[]',
-    other         JSONB NOT NULL DEFAULT '[]',
     canteen_total NUMERIC(14,2) NOT NULL DEFAULT 0,
     parking_total NUMERIC(14,2) NOT NULL DEFAULT 0,
     other_total   NUMERIC(14,2) NOT NULL DEFAULT 0,
     reason        TEXT,
     note          TEXT,
-    rep_id        TEXT,
+    manager_id    TEXT,
     entered_by    TEXT,
     decided_by    TEXT,
     submitted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -91,14 +124,31 @@ export const TABLES = `
   ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS ticket_total NUMERIC(14,2) NOT NULL DEFAULT 0;
   ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS ticket_gst NUMERIC(14,2) NOT NULL DEFAULT 0;
   ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS seats INTEGER NOT NULL DEFAULT 0;
+  -- A 3D show's tickets all carry 18% GST. mc is the maintenance charge per ticket when it was entered.
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS is_3d BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS mc NUMERIC(6,2) NOT NULL DEFAULT 0;
+  -- What the distributor's share is worked out on. Shows from before there was a maintenance charge had none.
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS ticket_nett NUMERIC(14,2);
+  UPDATE exhibitor_shows SET ticket_nett = ticket_total - ticket_gst WHERE ticket_nett IS NULL;
+  -- How much of all the show collected was paid online, so it never was cash at the theatre.
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS online_total NUMERIC(14,2) NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS exhibitor_shows_movie ON exhibitor_shows (movie_id, date);
   CREATE INDEX IF NOT EXISTS exhibitor_shows_date ON exhibitor_shows (date);
-  -- The rep has said every show of the day is in.
+  -- The manager has said every show of the day is in.
   CREATE TABLE IF NOT EXISTS exhibitor_days (
     theatre_id TEXT NOT NULL, date DATE NOT NULL,
     closed_at TIMESTAMPTZ NOT NULL, closed_by TEXT,
     PRIMARY KEY (theatre_id, date)
   );
+  -- Cash that went out of a theatre, for its cash book. A row is never changed: removing one marks it, and a
+  -- corrected one is marked too, with the row that took its place. manager_id is empty when an admin entered it.
+  CREATE TABLE IF NOT EXISTS exhibitor_money_out (
+    id TEXT PRIMARY KEY, theatre_id TEXT NOT NULL, date DATE NOT NULL,
+    amount NUMERIC(14,2) NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+    manager_id TEXT, entered_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    removed_at TIMESTAMPTZ, removed_by TEXT, replaced_by TEXT
+  );
+  CREATE INDEX IF NOT EXISTS exhibitor_money_out_where ON exhibitor_money_out (theatre_id, date);
   -- Phone sign-in. Only hashes of the codes and tokens are kept.
   CREATE TABLE IF NOT EXISTS exhibitor_login_codes (
     id BIGSERIAL PRIMARY KEY, phone_key TEXT NOT NULL, code_hash TEXT NOT NULL,
@@ -107,11 +157,15 @@ export const TABLES = `
   );
   CREATE INDEX IF NOT EXISTS exhibitor_login_codes_phone ON exhibitor_login_codes (phone_key, created_at);
   CREATE TABLE IF NOT EXISTS exhibitor_sessions (
-    token_hash TEXT PRIMARY KEY, rep_id TEXT NOT NULL,
+    token_hash TEXT PRIMARY KEY, manager_id TEXT,
     expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
-  -- A representative or manager removed in the last hour, kept as they were so it can be undone.
-  CREATE TABLE IF NOT EXISTS removed_reps (
+  -- A phone is signed in as a manager, or as an admin.
+  ALTER TABLE exhibitor_sessions ALTER COLUMN manager_id DROP NOT NULL;
+  ALTER TABLE exhibitor_sessions ADD COLUMN IF NOT EXISTS admin_email TEXT;
+  ALTER TABLE exhibitor_sessions ADD COLUMN IF NOT EXISTS owner_key TEXT;
+  -- A manager removed in the last hour, kept as they were so it can be undone.
+  CREATE TABLE IF NOT EXISTS removed_managers (
     id TEXT PRIMARY KEY, person JSONB NOT NULL, theatres TEXT[] NOT NULL, sessions JSONB NOT NULL,
     removed_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
@@ -123,7 +177,10 @@ export const TABLES = `
     pan TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS exhibitor_distributors_name ON exhibitor_distributors (lower(name));
+  -- Deleted, as a theatre is. Only the ones still listed need a name of their own.
+  ALTER TABLE exhibitor_distributors ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+  DROP INDEX IF EXISTS exhibitor_distributors_name;
+  CREATE UNIQUE INDEX IF NOT EXISTS exhibitor_distributors_listed_name ON exhibitor_distributors (lower(name)) WHERE removed_at IS NULL;
   -- A distributor's movie at one theatre, between two dates, on agreed terms (see deals.ts).
   CREATE TABLE IF NOT EXISTS exhibitor_bookings (
     id TEXT PRIMARY KEY,
@@ -158,44 +215,13 @@ export const TABLES = `
     cancelled_at TIMESTAMPTZ, cancelled_by TEXT, cancel_reason TEXT
   );
   CREATE INDEX IF NOT EXISTS exhibitor_distributor_payments_whose ON exhibitor_distributor_payments (distributor_id, date);
-  -- Bank accounts, and cash in hand. opening_balance is what it held at the start of opening_on.
-  CREATE TABLE IF NOT EXISTS exhibitor_bank_accounts (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL,
-    number TEXT NOT NULL DEFAULT '', bank TEXT NOT NULL DEFAULT '', ifsc TEXT NOT NULL DEFAULT '', holder TEXT NOT NULL DEFAULT '',
-    opening_balance NUMERIC(16,2) NOT NULL DEFAULT 0, opening_on DATE NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  -- Money in, money out, or a transfer to another account. A wrong one is cancelled, never deleted.
-  CREATE TABLE IF NOT EXISTS exhibitor_bank_entries (
-    id TEXT PRIMARY KEY,
-    account_id    TEXT NOT NULL REFERENCES exhibitor_bank_accounts (id),
-    to_account_id TEXT REFERENCES exhibitor_bank_accounts (id),
-    direction TEXT NOT NULL, date DATE NOT NULL, amount NUMERIC(14,2) NOT NULL,
-    category TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), created_by TEXT,
-    cancelled_at TIMESTAMPTZ, cancelled_by TEXT, cancel_reason TEXT
-  );
-  CREATE INDEX IF NOT EXISTS exhibitor_bank_entries_account ON exhibitor_bank_entries (account_id, date);
-  CREATE INDEX IF NOT EXISTS exhibitor_bank_entries_to ON exhibitor_bank_entries (to_account_id, date);
-  -- The account a theatre's show money goes into, from a day on. A null account stops it.
-  CREATE TABLE IF NOT EXISTS exhibitor_theatre_accounts (
-    theatre_id TEXT NOT NULL, from_on DATE NOT NULL,
-    account_id TEXT REFERENCES exhibitor_bank_accounts (id),
-    PRIMARY KEY (theatre_id, from_on)
-  );
-  CREATE TABLE IF NOT EXISTS exhibitor_bank_log (
-    id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL, what TEXT NOT NULL, who TEXT NOT NULL,
-    at TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  -- The account a distributor was paid from.
-  ALTER TABLE exhibitor_distributor_payments ADD COLUMN IF NOT EXISTS account_id TEXT REFERENCES exhibitor_bank_accounts (id);
   -- Who changed what about a distributor's bookings, collections and payments. Rows are only ever added.
   CREATE TABLE IF NOT EXISTS exhibitor_money_log (
     id BIGSERIAL PRIMARY KEY, distributor_id TEXT NOT NULL, what TEXT NOT NULL, who TEXT NOT NULL,
     at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS exhibitor_money_log_whose ON exhibitor_money_log (distributor_id, id);
-  -- Every sign-in to the website, for the admin to look back on.
+  -- Every sign-in by an admin, to look back on.
   CREATE TABLE IF NOT EXISTS login_history (
     id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL, ip TEXT DEFAULT '', device TEXT DEFAULT '',
     user_agent TEXT DEFAULT '', location TEXT DEFAULT '', created_at BIGINT NOT NULL

@@ -1,16 +1,20 @@
-import { answer, readBody, requireRight } from "@/backend/http";
-import { listReps, saveRep } from "@/backend/reps";
+import { officeContact } from "@/backend/admins";
+import { answer, readBody, requireAdmin } from "@/backend/http";
+import { listManagers, saveManager } from "@/backend/managers";
 
-// Managers: they sign in on the phone app with their number and a code, and look at their theatres.
+// Managers: they sign in on the phone app and enter their theatres' shows.
 
+/** The managers, and who they call for help. */
 export const GET = () =>
   answer(async () => {
-    await requireRight("run");
-    return { managers: await listReps("manager") };
+    await requireAdmin();
+    const [managers, contact] = await Promise.all([listManagers(), officeContact()]);
+    return { managers, contact };
   });
 
+// Body: name, phone, username, password, active, theatreIds
 export const POST = (req: Request) =>
   answer(async () => {
-    await requireRight("run");
-    return { manager: await saveRep(null, await readBody(req), "manager") };
+    await requireAdmin();
+    return { manager: await saveManager(null, await readBody(req)) };
   });

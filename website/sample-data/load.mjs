@@ -58,7 +58,7 @@ try {
   }
 
   // No passwords are kept in data.json. Everyone gets the admin's password from .env.local.
-  for (const person of [...data.app_users, ...data.reps]) person.password_hash = hashPassword(ADMIN_PASSWORD);
+  for (const person of data.managers) person.password_hash = hashPassword(ADMIN_PASSWORD);
 
   for (const name of names) {
     const rows = data[name];
@@ -80,6 +80,6 @@ await db.end();
 console.log(`Sample data is in: ${data.theatres.length} theatres, ${data.movies.length} movies, ${data.exhibitor_shows.length} shows.
 
 Sign in with the password you set as ADMIN_PASSWORD:
-  Website     ${[process.env.ADMIN_EMAIL || "admin@svf.in", ...data.app_users.map((u) => u.email.split("@")[0])].join(", ")}
-  Phone app   ${data.reps.filter((r) => r.username).map((r) => r.username).join(", ")} (tap "Use a password")
-A theatre manager signs in on the phone app with ${data.reps.filter((r) => r.kind === "manager").map((r) => r.phone).join(", ")} and the code it shows.`);
+  Admin       ${process.env.ADMIN_EMAIL || "admin@svf.in"}, on the website and the phone app
+  Managers    ${data.managers.filter((m) => m.username).map((m) => m.username).join(", ")}, on the phone app
+${data.managers.filter((m) => !m.username).map((m) => m.name).join(", ")} signs in on the phone app with ${data.managers.filter((m) => !m.username).map((m) => m.phone).join(", ")} and the code it shows.`);

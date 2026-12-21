@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { recordLogin } from "@/backend/access/login-history";
+import { isManagerSignIn } from "@/backend/access/phone";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signInReady, signSession, USER_SESSION_COOKIE } from "@/backend/access/session";
 import { checkSignIn } from "@/backend/access/sign-in";
-import { isRepSignIn } from "@/backend/reps";
-import type { OfficeRole } from "@/shared/roles";
 
 const HOME = "/admin/dashboard";
 const cookieOpts = {
@@ -15,11 +14,11 @@ const cookieOpts = {
 
 // One person at a time: signing in as someone else replaces whoever was here.
 // The owner, whose sign-in is in .env.local, has a cookie of their own.
-async function welcome(req: Request, email: string, role: OfficeRole, owner: boolean) {
-  const res = NextResponse.json({ role, redirect: HOME });
+async function welcome(req: Request, email: string, owner: boolean) {
+  const res = NextResponse.json({ redirect: HOME });
   res.cookies.set(owner ? SESSION_COOKIE : USER_SESSION_COOKIE, signSession(email), { ...cookieOpts, maxAge: SESSION_MAX_AGE });
   res.cookies.set(owner ? USER_SESSION_COOKIE : SESSION_COOKIE, "", { ...cookieOpts, maxAge: 0 });
-  await recordLogin(req, email, role);
+  await recordLogin(req, email);
   return res;
 }
 
@@ -33,9 +32,9 @@ export async function POST(req: Request) {
   const password = String(body.password ?? "");
 
   const who = await checkSignIn(email, password);
-  if (who) return welcome(req, who.email, who.role, who.owner);
-  if (await isRepSignIn(email, password)) {
-    return NextResponse.json({ error: "This is a representative's sign-in. It works on the phone app, not on this website." }, { status: 403 });
+  if (who) return welcome(req, who.email, who.owner);
+  if (await isManagerSignIn(email, password)) {
+    return NextResponse.json({ error: "This is a manager's sign-in. Managers use the phone app, not this website." }, { status: 403 });
   }
   return NextResponse.json({ error: "That username or password isn't right." }, { status: 401 });
 }

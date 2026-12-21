@@ -3,35 +3,21 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { rs } from "@/frontend/common/format";
-import { showTotals, type ShowLines } from "@/shared/lines";
+import { AMOUNTS, showTotals, type ShowSales } from "@/shared/lines";
 
 // One show as the product records it. Made-up figures, and labelled as a sample.
-const SAMPLE: ShowLines = {
+const SAMPLE: ShowSales = {
   tickets: [
     { item: "Balcony", price: 150, qty: 120 },
     { item: "First class", price: 100, qty: 260 },
   ],
-  canteen: [
-    { item: "Popcorn", price: 120, qty: 84 },
-    { item: "Soft drink", price: 60, qty: 110 },
-    { item: "Combo", price: 220, qty: 31 },
-  ],
-  parking: [
-    { type: "Two-wheeler", rate: 20, vehicles: 96, slots: 150 },
-    { type: "Four-wheeler", rate: 50, vehicles: 38, slots: 60 },
-  ],
-  other: [{ item: "3D glasses", price: 30, qty: 40 }],
+  canteen: 23500,
+  parking: 3820,
+  other: 1200, online: 0, is3d: false, mc: 5
 };
 
 function SampleShow() {
   const t = showTotals(SAMPLE);
-  const items = (rows: ShowLines["canteen"]) => rows.map((r) => ({ name: r.item, price: r.price ?? 0, sold: r.qty ?? 0 }));
-  const parts = [
-    { title: "Tickets", total: t.ticketTotal, rows: items(SAMPLE.tickets) },
-    { title: "Canteen", total: t.canteenTotal, rows: items(SAMPLE.canteen) },
-    { title: "Parking", total: t.parkingTotal, rows: SAMPLE.parking.map((p) => ({ name: p.type, price: p.rate ?? 0, sold: p.vehicles ?? 0 })) },
-    { title: "Other income", total: t.otherTotal, rows: items(SAMPLE.other) },
-  ];
   return (
     <div className="w-full max-w-md rounded-2xl bg-[#fffdfa] p-6 shadow-2xl" aria-label="A sample show">
       <div className="flex items-baseline justify-between gap-4">
@@ -39,17 +25,18 @@ function SampleShow() {
         <p className="text-xs text-[#8a6a53]">Sample</p>
       </div>
       <p className="text-sm text-[#8a6a53]">Screen 1</p>
-      {parts.map((p) => (
-        <div key={p.title} className="mt-4">
-          <p className="flex justify-between border-b border-[#f0dcc9] pb-1 text-sm font-semibold text-[#3d2415]">
-            {p.title} <span className="tabular-nums">{rs(p.total)}</span>
-          </p>
-          {p.rows.map((r) => (
-            <p key={r.name} className="flex justify-between pt-1.5 text-sm text-[#6b4a35]">
-              {r.name} <span className="tabular-nums">{rs(r.price)} × {r.sold}</span>
-            </p>
-          ))}
-        </div>
+      <p className="mt-5 flex justify-between border-b border-[#f0dcc9] pb-1 text-sm font-semibold text-[#3d2415]">
+        Tickets <span className="tabular-nums">{rs(t.ticketTotal)}</span>
+      </p>
+      {SAMPLE.tickets.map((r) => (
+        <p key={r.item} className="flex justify-between pt-1.5 text-sm text-[#6b4a35]">
+          {r.item} <span className="tabular-nums">{r.qty} × {rs(r.price ?? 0)}</span>
+        </p>
+      ))}
+      {AMOUNTS.map((a) => (
+        <p key={a.key} className="mt-4 flex justify-between border-b border-[#f0dcc9] pb-1 text-sm font-semibold text-[#3d2415]">
+          {a.title} <span className="tabular-nums">{rs(SAMPLE[a.key])}</span>
+        </p>
       ))}
       <p className="mt-5 flex items-baseline justify-between border-t-2 border-[#c2410c] pt-3 text-sm font-semibold text-[#3d2415]">
         Show collection <span className="text-2xl tabular-nums text-[#c2410c]">{rs(t.income)}</span>
@@ -111,8 +98,8 @@ export default function LoginPage() {
             <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#ea580c] text-sm font-bold text-white">CE</span>
             <p className="text-base font-semibold text-[#3d2415]">Cine Exhibitors</p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#3d2415]">Office sign in</h1>
-          <p className="mb-6 mt-1 text-sm text-[#8a6a53]">Representatives sign in on the phone app.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#3d2415]">Admin sign in</h1>
+          <p className="mb-6 mt-1 text-sm text-[#8a6a53]">Managers sign in on the phone app.</p>
 
           <form onSubmit={submit} className="space-y-4">
             <label className="block text-sm font-medium text-[#6b4a35]">

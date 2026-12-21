@@ -24,9 +24,9 @@ export default function TheatrePicker({
   const byId = new Map(theatres.map((t) => [t.id, t]));
   const words = search.trim().toLowerCase();
   const left = theatres
-    .filter((t) => !chosen.includes(t.id) && (!words || `${t.name} ${t.centre} ${t.district}`.toLowerCase().includes(words)))
+    .filter((t) => !chosen.includes(t.id) && (!words || `${t.name} ${t.centre} ${t.district} ${t.region}`.toLowerCase().includes(words)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  // With a search, the first choice adds every match, such as every theatre in a district.
+  // With a search, the first choice adds every match, such as every theatre in a region.
   const all = words && left.length > 1;
   const options = left.slice(0, SHOWN);
   const total = options.length + (all ? 1 : 0);
@@ -37,7 +37,7 @@ export default function TheatrePicker({
     setAt(0);
   };
   const pick = (i: number) => (all && i === 0 ? add(left.map((t) => t.id)) : options[i - (all ? 1 : 0)] && add([options[i - (all ? 1 : 0)].id]));
-  const place = (t?: TheatreInfo) => (t ? [t.centre, t.district].filter(Boolean).join(", ") : "");
+  const place = (t?: TheatreInfo) => (t ? [...new Set([t.centre, t.district, t.region].filter(Boolean))].join(", ") : "");
 
   return (
     <div className="space-y-3">
@@ -80,7 +80,7 @@ export default function TheatrePicker({
           aria-label="Add a theatre"
           aria-activedescendant={open && total ? `${listId}-${at}` : undefined}
           value={search}
-          placeholder="+ Add a theatre… (search by name, place or district)"
+          placeholder="+ Add a theatre… (search by name, place or region)"
           onChange={(e) => {
             setSearch(e.target.value);
             setAt(0);

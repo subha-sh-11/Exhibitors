@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { signedIn } from "@/backend/access/office";
-import { SignedIn } from "@/frontend/common/OfficeRole";
 import Sidebar from "@/frontend/common/Sidebar";
+import { SignedIn } from "@/frontend/common/SignedIn";
 
-export default async function OfficeLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const who = await signedIn();
   if (!who) redirect("/login");
 

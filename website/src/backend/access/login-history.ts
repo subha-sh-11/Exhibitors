@@ -1,7 +1,7 @@
 import { query } from "@/backend/core/db";
 
-// Records every successful login (admin / user / rep) with the device and
-// location it came from, so the admin can review access history.
+// Records every admin's sign-in, on the website or the phone app, with the device and
+// location it came from.
 
 /** Best-effort client IP from the usual proxy headers (Vercel, CF, nginx). */
 export function getClientIp(req: Request): string {
@@ -59,7 +59,7 @@ export function getGeoFromHeaders(req: Request): string {
 }
 
 /** Record a successful login. Never throws — history must not block sign-in. */
-export async function recordLogin(req: Request, email: string, role: string) {
+export async function recordLogin(req: Request, email: string) {
   try {
     const ip = getClientIp(req);
     const ua = req.headers.get("user-agent") || "";
@@ -68,7 +68,7 @@ export async function recordLogin(req: Request, email: string, role: string) {
     await query(
       `INSERT INTO login_history (email, role, ip, device, user_agent, location, created_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [email, role, ip, device, ua, location, Date.now()]
+      [email, "admin", ip, device, ua, location, Date.now()]
     );
   } catch {
     /* swallow — a failed history write must never fail the login */
@@ -78,7 +78,6 @@ export async function recordLogin(req: Request, email: string, role: string) {
 export type HistoryRow = {
   id: string;
   email: string;
-  role: string;
   ip: string;
   device: string;
   location: string;
@@ -87,14 +86,13 @@ export type HistoryRow = {
 
 export async function listHistory(limit = 500): Promise<HistoryRow[]> {
   const rows = await query<Record<keyof HistoryRow | "created_at", string>>(
-    `SELECT id, email, role, ip, device, location, created_at
+    `SELECT id, email, ip, device, location, created_at
        FROM login_history ORDER BY created_at DESC LIMIT $1`,
     [limit]
   );
   return rows.map((r) => ({
     id: String(r.id),
     email: r.email,
-    role: r.role,
     ip: r.ip ?? "",
     device: r.device ?? "",
     location: r.location ?? "",

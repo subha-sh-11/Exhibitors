@@ -1,15 +1,15 @@
 import { addBookings, listBookings } from "@/backend/bookings";
-import { answer, readBody, requireRight } from "@/backend/http";
+import { answer, readBody, requireAdmin } from "@/backend/http";
 
 // Query: movieId.
 export const GET = (req: Request) =>
   answer(async () => {
-    await requireRight("run", "money");
+    await requireAdmin();
     return { bookings: await listBookings({ movieId: new URL(req.url).searchParams.get("movieId") || undefined }) };
   });
 
 export const POST = (req: Request) =>
   answer(async () => {
-    const by = await requireRight("run");
+    const { email: by } = await requireAdmin();
     return addBookings(await readBody(req), by);
   });

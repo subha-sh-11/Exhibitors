@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { ShowStatus } from "@/backend/shows/common";
 
-// The small pieces every office page is made of.
+// The small pieces every page is made of.
 
 export const field =
   "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-body outline-none focus:border-brand-400 disabled:opacity-60";
@@ -70,7 +70,7 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS }) {
   return <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${s.style}`}>{s.text}</span>;
 }
 
-/** A small warning tag in a list, such as No rep. */
+/** A small warning tag in a list, such as No manager. */
 export const Flag = ({ children }: { children: string }) => (
   <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{children}</span>
 );

@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import type { OfficeShow } from "@/backend/shows/office";
 import { clock, count, dayLabel, rs } from "@/frontend/common/format";
 import { card, secondary, StatusBadge, td, tdRight, th, thRight } from "@/frontend/common/ui";
-import { parkingOverSlots, ticketsSold } from "@/shared/lines";
+import { ticketsSold } from "@/shared/lines";
 import ShowDetails, { type Decide } from "./ShowDetails";
 import { isWaiting, overSeats, sum } from "./status";
 
@@ -61,7 +61,6 @@ export default function ShowList({
   shows: all,
   by,
   openAll,
-  runs,
   busy,
   onDecide,
 }: {
@@ -69,13 +68,12 @@ export default function ShowList({
   by: GroupBy;
   /** Start with every group open, such as when only the waiting shows are listed. */
   openAll: boolean;
-  runs: boolean;
   busy: boolean;
   onDecide: Decide;
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const groups = groupsOf(all, by);
-  const isOpen = (g: Group, i: number) => toggled[`${by} ${g.key}`] ?? (openAll || i === 0 || (runs && g.shows.some(isWaiting)));
+  const isOpen = (g: Group, i: number) => toggled[`${by} ${g.key}`] ?? (openAll || i === 0 || g.shows.some(isWaiting));
   const setEvery = (open: boolean) => setToggled((t) => ({ ...t, ...Object.fromEntries(groups.map((g) => [`${by} ${g.key}`, open])) }));
   const everyOpen = groups.every(isOpen);
 
@@ -112,7 +110,7 @@ export default function ShowList({
             </h3>
             {open &&
               groupsOf(g.shows, by === "day" ? "theatre" : "day").map((part, n) => (
-                <Part key={part.key} part={part} titles={n === 0} withTheatre={by === "movie"} runs={runs} busy={busy} onDecide={onDecide} />
+                <Part key={part.key} part={part} titles={n === 0} withTheatre={by === "movie"} busy={busy} onDecide={onDecide} />
               ))}
           </section>
         );
@@ -122,7 +120,7 @@ export default function ShowList({
 }
 
 /** One theatre's day, screen by screen: the shows, their total, and one button to approve what's waiting. */
-function Part({ part, titles, withTheatre, runs, busy, onDecide }: { part: Group; titles: boolean; withTheatre: boolean; runs: boolean; busy: boolean; onDecide: Decide }) {
+function Part({ part, titles, withTheatre, busy, onDecide }: { part: Group; titles: boolean; withTheatre: boolean; busy: boolean; onDecide: Decide }) {
   const [open, setOpen] = useState("");
   const rows = part.shows;
   const waiting = rows.filter(isWaiting);
@@ -133,7 +131,7 @@ function Part({ part, titles, withTheatre, runs, busy, onDecide }: { part: Group
       <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 bg-muted px-4 py-2">
         <h4 className="text-sm font-semibold text-strong">{part.name}</h4>
         <span className="text-sm text-faint">{[!named && screens[0].name, shows(rows.length)].filter(Boolean).join(", ")}</span>
-        {runs && waiting.length > 0 && (
+        {waiting.length > 0 && (
           <button disabled={busy} onClick={() => onDecide("approve", waiting.map((s) => s.id))} className={`${secondary} ml-auto !py-1`} aria-label={`Approve ${count(waiting.length)} at ${part.name}`}>
             Approve {count(waiting.length)}
           </button>
@@ -191,10 +189,7 @@ function Part({ part, titles, withTheatre, runs, busy, onDecide }: { part: Group
                             </div>
                           </td>
                           <td className={tdRight}>{rs(s.canteenTotal)}</td>
-                          <td className={tdRight}>
-                            {rs(s.parkingTotal)}
-                            {parkingOverSlots(s.parking).length > 0 && <div className={`text-xs font-medium ${amber}`}>Above spaces</div>}
-                          </td>
+                          <td className={tdRight}>{rs(s.parkingTotal)}</td>
                           <td className={tdRight}>{rs(s.otherTotal)}</td>
                           <td className={`${tdRight} font-semibold text-strong`}>{rs(s.income)}</td>
                         </>
@@ -204,7 +199,7 @@ function Part({ part, titles, withTheatre, runs, busy, onDecide }: { part: Group
                     {open === s.id && (
                       <tr className="border-b border-line bg-muted">
                         <td colSpan={8} className="px-4 py-4">
-                          <ShowDetails show={s} runs={runs} busy={busy} onDecide={onDecide} />
+                          <ShowDetails show={s} busy={busy} onDecide={onDecide} />
                         </td>
                       </tr>
                     )}

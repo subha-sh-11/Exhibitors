@@ -24,8 +24,8 @@ export type Terms = {
   gstRate: number;
 };
 
-/** One day's ticket collection at the theatre, from its DCR. */
-export type DayCollection = { date: string; gross: number; gst: number };
+/** One day's ticket collection. nett is what's shared: the gross less its GST and the maintenance charge. */
+export type DayCollection = { date: string; gross: number; gst: number; nett: number };
 
 export type HireLine = {
   /** 0 is the amount owed from the start: a guarantee or a fixed hire. */
@@ -83,7 +83,7 @@ export function workOut(terms: Terms, startsOn: string, days: DayCollection[], t
   let shares = 0;
   for (const [week, list] of weeks) {
     const gross = round2(list.reduce((n, d) => n + d.gross, 0));
-    const nett = round2(list.reduce((n, d) => n + d.gross - d.gst, 0));
+    const nett = round2(list.reduce((n, d) => n + d.nett, 0));
     let hire = 0;
     let basis = "Covered by the fixed hire";
     if (terms.kind === "share") {

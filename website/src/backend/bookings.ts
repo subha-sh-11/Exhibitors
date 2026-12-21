@@ -112,6 +112,9 @@ type Loaded = {
   fromShows: DayCollection[];
 };
 
+/** The maintenance charge in a day's tickets, before its GST. */
+const mcOf = (d: DayCollection | undefined) => (d ? round2(d.gross - d.gst - d.nett) : 0);
+
 /**
  * A day's collection is what its shows' tickets add up to, so the film hire moves as soon as a
  * show is sent. A figure the office typed for the day replaces it.
@@ -120,7 +123,7 @@ async function load(filter: Filter): Promise<Loaded[]> {
   const args = [filter.id ?? null, filter.distributorId ?? null, filter.movieId ?? null];
   const where =
     "($1::text IS NULL OR b.id = $1) AND ($2::text IS NULL OR b.distributor_id = $2) AND ($3::text IS NULL OR b.movie_id = $3)";
-  type Day = { booking_id: string; date: string; gross: string; gst: string };
+  type Day = { booking_id: string; date: string; gross: string; gst: string; nett: string };
   const [rows, collected, sold] = await Promise.all([
     query<Row>(
       `SELECT b.id, b.distributor_id, d.name AS distributor, b.movie_id, m.name AS movie, b.theatre_id, t.theatre, t.centre,
@@ -133,12 +136,12 @@ async function load(filter: Filter): Promise<Loaded[]> {
       args
     ),
     query<Day>(
-      `SELECT c.booking_id, c.date::text AS date, c.gross, c.gst FROM exhibitor_collections c
+      `SELECT c.booking_id, c.date::text AS date, c.gross, c.gst, c.gross - c.gst AS nett FROM exhibitor_collections c
          JOIN exhibitor_bookings b ON b.id = c.booking_id WHERE ${where} ORDER BY c.date`,
       args
     ),
     query<Day>(
-      `SELECT b.id AS booking_id, s.date::text AS date, SUM(s.ticket_total) AS gross, SUM(s.ticket_gst) AS gst
+      `SELECT b.id AS booking_id, s.date::text AS date, SUM(s.ticket_total) AS gross, SUM(s.ticket_gst) AS gst, SUM(s.ticket_nett) AS nett
          FROM exhibitor_bookings b
          JOIN exhibitor_shows s ON s.movie_id = b.movie_id AND s.theatre_id = b.theatre_id
           AND s.date >= b.starts_on AND (b.ends_on IS NULL OR s.date <= b.ends_on)
@@ -148,14 +151,15 @@ async function load(filter: Filter): Promise<Loaded[]> {
   ]);
   const byBooking = (list: Day[]) => {
     const out = new Map<string, DayCollection[]>();
-    for (const c of list) out.set(c.booking_id, [...(out.get(c.booking_id) ?? []), { date: c.date, gross: Number(c.gross), gst: Number(c.gst) }]);
+    for (const c of list) out.set(c.booking_id, [...(out.get(c.booking_id) ?? []), { date: c.date, gross: Number(c.gross), gst: Number(c.gst), nett: Number(c.nett) }]);
     return out;
   };
   const [typed, shown] = [byBooking(collected), byBooking(sold)];
   const today = todayInIndia();
   return rows.map((r) => {
-    const days = typed.get(r.id) ?? [];
     const fromShows = shown.get(r.id) ?? [];
+    // A typed figure has no maintenance charge of its own, so the day's tickets say how much to take out.
+    const days = (typed.get(r.id) ?? []).map((d) => ({ ...d, nett: round2(d.nett - mcOf(fromShows.find((s) => s.date === d.date))) }));
     const used = [...days, ...fromShows.filter((s) => !days.some((d) => d.date === s.date))];
     return {
       days,
@@ -231,13 +235,13 @@ export async function addBookings(body: Record<string, unknown>, by: string): Pr
   if (!theatreIds.length) throw new Problem("Choose at least one theatre.");
   return changeMoney(async (client) => {
     const distributor = (
-      await client.query("SELECT id, active FROM exhibitor_distributors WHERE id = $1", [String(body.distributorId ?? "")])
+      await client.query("SELECT id, active FROM exhibitor_distributors WHERE id = $1 AND removed_at IS NULL", [String(body.distributorId ?? "")])
     ).rows[0];
     if (!distributor) throw new Problem("Choose the distributor.");
     if (!distributor.active) throw new Problem("This distributor is switched off. Switch them on to book from them.");
     const movie = (await client.query("SELECT id, name FROM movies WHERE id = $1", [String(body.movieId ?? "")])).rows[0];
     if (!movie) throw new Problem("Choose the movie.");
-    const theatres = (await client.query("SELECT id::text AS id, theatre FROM theatres WHERE id::text = ANY($1)", [theatreIds])).rows;
+    const theatres = (await client.query("SELECT id::text AS id, theatre FROM theatres WHERE id::text = ANY($1) AND removed_at IS NULL", [theatreIds])).rows;
     if (theatres.length !== theatreIds.length) throw new Problem("One of those theatres doesn't exist any more. Refresh and try again.");
     const ids: string[] = [];
     for (const t of theatres) {

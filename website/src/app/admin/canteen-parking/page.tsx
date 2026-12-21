@@ -4,13 +4,13 @@ import { use, useMemo, useState } from "react";
 import type { OfficeShow } from "@/backend/shows/office";
 import { api, messageOf, useApi } from "@/frontend/common/api";
 import { count, indiaDay, rs } from "@/frontend/common/format";
-import { useCan } from "@/frontend/common/OfficeRole";
 import { card, CHART, field, Metric, Notice, PageHead, primary, secondary, Segmented } from "@/frontend/common/ui";
 import { downloadExcel } from "@/frontend/shows/excel";
-import ItemsSold from "@/frontend/shows/ItemsSold";
 import ShowList, { type GroupBy } from "@/frontend/shows/ShowList";
 import { inTab, isWaiting, overSeats, sum, type StatusTab } from "@/frontend/shows/status";
-import { parkingOverSlots, ticketsSold, vehiclesParked } from "@/shared/lines";
+import TicketsByClass from "@/frontend/shows/TicketsByClass";
+import { ticketsSold } from "@/shared/lines";
+import { REGIONS } from "@/shared/regions";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TABS: { key: StatusTab; name: string; about: string }[] = [
@@ -27,13 +27,13 @@ const TABS: { key: StatusTab; name: string; about: string }[] = [
 /** ?status= and ?from= open it on those shows, such as everything still waiting. */
 export default function ShowsPage({ searchParams }: { searchParams: Promise<{ status?: string; from?: string }> }) {
   const asked = use(searchParams);
-  const runs = useCan("run");
   const [from, setFrom] = useState(() => (DAY.test(asked.from ?? "") ? asked.from! : indiaDay(-6)));
   const [to, setTo] = useState(() => indiaDay());
+  const [region, setRegion] = useState("");
   const [theatre, setTheatre] = useState("");
   const [movie, setMovie] = useState("");
   const [tab, setTab] = useState<StatusTab>(() => TABS.find((t) => t.key === asked.status)?.key ?? "all");
-  const [by, setBy] = useState<GroupBy | "items">("theatre");
+  const [by, setBy] = useState<GroupBy | "tickets">("theatre");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const { data, error, loading, load } = useApi<{ shows: OfficeShow[]; truncated: boolean }>(
@@ -42,15 +42,15 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
   );
   const shows = useMemo(() => data?.shows ?? [], [data]);
 
+  const inRegion = shows.filter((s) => !region || s.region === region);
   const choices = (id: (s: OfficeShow) => string, name: (s: OfficeShow) => string) =>
-    [...new Map(shows.map((s) => [id(s), name(s)]))].sort((a, b) => a[1].localeCompare(b[1]));
+    [...new Map(inRegion.map((s) => [id(s), name(s)]))].sort((a, b) => a[1].localeCompare(b[1]));
   const theatres = choices((s) => s.theatreId, (s) => s.theatreName);
   const movies = choices((s) => s.movieId, (s) => s.movieName);
-  const inScope = shows.filter((s) => (!theatre || s.theatreId === theatre) && (!movie || s.movieId === movie));
+  const inScope = inRegion.filter((s) => (!theatre || s.theatreId === theatre) && (!movie || s.movieId === movie));
   const rows = inScope.filter((s) => inTab(s, tab));
   const waiting = rows.filter(isWaiting);
   const ran = rows.filter((s) => !s.reason);
-  const over = rows.filter((s) => parkingOverSlots(s.parking).length).length;
   const full = rows.filter(overSeats).length;
 
   async function decide(action: "approve" | "send_back", ids: string[], note = "") {
@@ -100,6 +100,19 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
         />
         <input aria-label="From" type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={`${field} !w-auto`} />
         <input aria-label="To" type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={`${field} !w-auto`} />
+        <select
+          aria-label="Region"
+          value={region}
+          onChange={(e) => {
+            setRegion(e.target.value);
+            setTheatre("");
+            setMovie("");
+          }}
+          className={`${field} !w-auto max-w-56`}
+        >
+          <option value="">All regions</option>
+          {REGIONS.map((r) => <option key={r}>{r}</option>)}
+        </select>
         <select aria-label="Theatre" value={theatre} onChange={(e) => setTheatre(e.target.value)} className={`${field} !w-auto max-w-56`}>
           <option value="">All theatres</option>
           {theatres.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -128,7 +141,7 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-2xl flex-1 basis-80 text-sm text-body">{TABS.find((t) => t.key === tab)!.about}</p>
-          {runs && tab === "waiting" && waiting.length > 0 && (
+          {tab === "waiting" && waiting.length > 0 && (
             <button onClick={() => decide("approve", waiting.map((s) => s.id))} disabled={busy} className={primary}>Approve all {count(waiting.length)}</button>
           )}
         </div>
@@ -143,22 +156,17 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
           hint={`${count(sum(rows, (s) => ticketsSold(s.tickets)))} sold, GST ${rs(sum(rows, (s) => s.ticketGst))}`}
         />
         <Metric label="Canteen" value={rs(sum(rows, (s) => s.canteenTotal))} swatch={CHART.canteen} />
-        <Metric
-          label="Parking"
-          value={rs(sum(rows, (s) => s.parkingTotal))}
-          swatch={CHART.parking}
-          hint={`${count(sum(rows, (s) => vehiclesParked(s.parking)))} vehicles`}
-        />
+        <Metric label="Parking" value={rs(sum(rows, (s) => s.parkingTotal))} swatch={CHART.parking} />
         <Metric label="Other" value={rs(sum(rows, (s) => s.otherTotal))} swatch={CHART.other} />
         <Metric
           label="Shows"
           value={count(ran.length)}
-          hint={[rows.length > ran.length && `${rows.length - ran.length} didn't run`, over && `${over} above parking spaces`, full && `${full} above seats`].filter(Boolean).join(", ")}
+          hint={[rows.length > ran.length && `${rows.length - ran.length} didn't run`, full && `${full} above seats`].filter(Boolean).join(", ")}
         />
       </div>
 
       <div className="max-w-full overflow-x-auto">
-        <Segmented value={by} options={[["theatre", "By theatre"], ["day", "By day"], ["movie", "By movie"], ["items", "Items sold"]]} onChange={setBy} />
+        <Segmented value={by} options={[["theatre", "By theatre"], ["day", "By day"], ["movie", "By movie"], ["tickets", "Tickets by class"]]} onChange={setBy} />
       </div>
 
       <div className={loading ? "opacity-60" : ""}>
@@ -166,10 +174,10 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
           <p className={`${card} px-4 py-8 text-center text-sm text-faint`}>
             {loading ? "Loading…" : tab === "waiting" ? "Nothing is waiting for approval on these dates." : "No shows match these dates and filters."}
           </p>
-        ) : by === "items" ? (
-          <ItemsSold shows={rows} />
+        ) : by === "tickets" ? (
+          <TicketsByClass shows={rows} />
         ) : (
-          <ShowList shows={rows} by={by} openAll={tab === "waiting" || tab === "sent_back"} runs={runs} busy={busy} onDecide={decide} />
+          <ShowList shows={rows} by={by} openAll={tab === "waiting" || tab === "sent_back"} busy={busy} onDecide={decide} />
         )}
       </div>
     </div>

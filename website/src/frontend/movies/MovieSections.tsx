@@ -7,17 +7,15 @@ import type { MovieInfo } from "@/backend/movies";
 import BookingTable from "@/frontend/bookings/BookingTable";
 import { api, messageOf, useApi } from "@/frontend/common/api";
 import { rs } from "@/frontend/common/format";
-import { useCan } from "@/frontend/common/OfficeRole";
 import PriceEditor, { bodyOf, draftOf, type PriceDraft } from "@/frontend/common/PriceEditor";
 import { Metric, Notice, primary, secondary } from "@/frontend/common/ui";
 import type { PriceList } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 
-// The parts of a movie at one theatre: who supplied it and on what terms, and its prices there.
+// The parts of a movie at one theatre: who supplied it and on what terms, and its ticket prices there.
 
 /** Who supplied the movie for this theatre, and what the theatre kept from it. */
 export function MovieBookings({ movieId, theatreId, otherIncome }: { movieId: string; theatreId: string; otherIncome: number }) {
-  const runs = useCan("run");
   const { data, error } = useApi<{ bookings: Booking[] }>(`/api/bookings?movieId=${encodeURIComponent(movieId)}`);
   const all = data?.bookings ?? [];
   const bookings = all.filter((b) => b.theatreId === theatreId);
@@ -37,11 +35,9 @@ export function MovieBookings({ movieId, theatreId, otherIncome }: { movieId: st
           <h3 className="text-base font-semibold text-strong">Distributor and bookings</h3>
           <p className="mt-0.5 max-w-2xl text-sm text-faint">{note}</p>
         </div>
-        {runs && (
-          <Link href={`/admin/bookings?movie=${encodeURIComponent(movieId)}&theatre=${encodeURIComponent(theatreId)}`} className={secondary}>
-            Add booking
-          </Link>
-        )}
+        <Link href={`/admin/bookings?movie=${encodeURIComponent(movieId)}&theatre=${encodeURIComponent(theatreId)}`} className={secondary}>
+          Add booking
+        </Link>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {bookings.length > 0 && (
@@ -61,22 +57,15 @@ export function MovieBookings({ movieId, theatreId, otherIncome }: { movieId: st
 
 type MoviePriceData = { prices: PriceList; usual: PriceList; savedAt: number | null };
 
-/** The movie's own rows first, then everything else the theatre sells, left empty. */
+/** The movie's own classes first, then the theatre's others, left empty. */
 function withUsualRows({ prices, usual }: MoviePriceData): PriceDraft {
   const own = draftOf(prices);
-  const rest = draftOf(usual);
-  const add = (key: keyof PriceDraft) => {
-    const named = new Set(own[key].map((r) => r.name.toLowerCase()));
-    return [
-      ...own[key],
-      ...rest[key].filter((r) => !named.has(r.name.toLowerCase())).map((r) => ({ name: r.name, price: "", spaces: "" })),
-    ];
-  };
-  return { tickets: add("tickets"), canteen: add("canteen"), parking: add("parking"), other: add("other") };
+  const named = new Set(own.map((r) => r.name.toLowerCase()));
+  return [...own, ...usual.tickets.filter((t) => !named.has(t.item.toLowerCase())).map((t) => ({ name: t.item, price: "" }))];
 }
 
-/** The movie's prices at one theatre, or at every theatre when theatreId is empty. */
-export function MoviePrices({ movie, theatreId, title = "Prices for this movie" }: { movie: MovieInfo; theatreId: string; title?: string }) {
+/** The movie's ticket prices at one theatre, or at every theatre when theatreId is empty. */
+export function MoviePrices({ movie, theatreId, title = "Ticket prices for this movie" }: { movie: MovieInfo; theatreId: string; title?: string }) {
   const { data, error, loading, load } = useApi<MoviePriceData>(`/api/movies/${movie.id}/prices?theatreId=${encodeURIComponent(theatreId)}`);
   const [draft, setDraft] = useState<PriceDraft | null>(null);
   const [changed, setChanged] = useState(false);
@@ -88,15 +77,7 @@ export function MoviePrices({ movie, theatreId, title = "Prices for this movie" 
     setChanged(false);
   }, [data]);
 
-  const usual = useMemo(() => {
-    const items = (rows: { item: string; price: number | null }[]) => Object.fromEntries(rows.map((r) => [r.item.toLowerCase(), r.price]));
-    return {
-      tickets: items(data?.usual.tickets ?? []),
-      canteen: items(data?.usual.canteen ?? []),
-      parking: Object.fromEntries((data?.usual.parking ?? []).map((p) => [p.type.toLowerCase(), p.rate])),
-      other: items(data?.usual.other ?? []),
-    };
-  }, [data]);
+  const usual = useMemo(() => Object.fromEntries((data?.usual.tickets ?? []).map((t) => [t.item.toLowerCase(), t.price])), [data]);
 
   async function save() {
     if (!draft) return;
@@ -105,7 +86,7 @@ export function MoviePrices({ movie, theatreId, title = "Prices for this movie" 
     try {
       await api(`/api/movies/${movie.id}/prices?theatreId=${encodeURIComponent(theatreId)}`, { method: "PUT", body: bodyOf(draft, true) });
       await load();
-      setMessage({ tone: "ok", text: "Saved. The next show entered for this movie starts at these prices." });
+      setMessage({ tone: "ok", text: "Saved. The next show entered for this movie is charged at these prices." });
     } catch (e) {
       setMessage({ tone: "error", text: messageOf(e) });
     } finally {
@@ -119,7 +100,7 @@ export function MoviePrices({ movie, theatreId, title = "Prices for this movie" 
         <h3 className="text-base font-semibold text-strong">{title}</h3>
         <p className="mt-0.5 max-w-2xl text-sm text-faint">
           {theatreId
-            ? "Leave a price empty to use the movie's price for every theatre, or else this theatre's usual one. Representatives can still change any price on a show."
+            ? "Leave a price empty to use the movie's price for every theatre, or else this theatre's usual one. Managers can't change a price in the app."
             : "These apply at every theatre that has no prices of its own for this movie. Leave a price empty to use each theatre's usual one."}
         </p>
       </div>

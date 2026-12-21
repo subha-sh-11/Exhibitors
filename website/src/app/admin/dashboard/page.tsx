@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { AccountRow } from "@/backend/bank";
 import type { Summary, Today } from "@/backend/shows/office";
+import type { CashBookRow } from "@/backend/cash-book/book";
 import { useApi } from "@/frontend/common/api";
 import { count, indiaDay, rs } from "@/frontend/common/format";
-import { useCan, useWho } from "@/frontend/common/OfficeRole";
+import { useWho } from "@/frontend/common/SignedIn";
 import { card, CHART, Metric, Notice, PageHead, secondary, Segmented } from "@/frontend/common/ui";
 import IncomeChart, { type DayIncome } from "@/frontend/dashboard/IncomeChart";
 import IncomeTable from "@/frontend/dashboard/IncomeTable";
 import TodoCard from "@/frontend/dashboard/TodoCard";
 import { round2 } from "@/shared/money";
-import { ROLES } from "@/shared/roles";
 
 type Period = "1" | "7" | "30";
 
@@ -27,23 +26,22 @@ function everyDay(summary: Summary, length: number): DayIncome[] {
 }
 
 export default function DashboardPage() {
-  const { name, role } = useWho();
-  const pays = useCan("money");
+  const { name } = useWho();
   const [period, setPeriod] = useState<Period>("7");
   const length = Number(period);
   const { data, error, loading, load } = useApi<Summary & { today: Today }>(
     `/api/summary?from=${indiaDay(1 - length)}&to=${indiaDay()}`,
     60_000
   );
-  const { data: bank } = useApi<{ accounts: AccountRow[] }>(pays ? "/api/bank" : null, 60_000);
-  const inBank = round2((bank?.accounts ?? []).reduce((n, a) => n + a.today.closing, 0));
+  const { data: cash } = useApi<{ books: CashBookRow[] }>("/api/cash-book", 60_000);
+  const cashLeft = round2((cash?.books ?? []).reduce((n, a) => n + a.closing, 0));
   const t = data?.total;
   const today = data?.today;
 
   return (
     <div className="space-y-5">
       <PageHead title={name ? `Hello, ${name}` : "Dashboard"} actions={<button onClick={load} className={secondary}>Refresh</button>}>
-        You&apos;re signed in as {ROLES[role].name}. {ROLES[role].you}
+        What your theatres collected, and what&apos;s waiting for you.
       </PageHead>
       <TodoCard />
       <Segmented value={period} onChange={setPeriod} options={[["1", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"]]} />
@@ -68,8 +66,8 @@ export default function DashboardPage() {
             <span>
               <b className="font-semibold text-strong">{today.closed}</b> {today.closed === 1 ? "has" : "have"} closed the day
             </span>
-            {!!bank?.accounts.length && (
-              <Link href="/admin/bank" className="font-medium text-brand-700 hover:underline">{rs(inBank)} in bank and cash</Link>
+            {!!cash?.books.length && (
+              <Link href="/admin/cash-book" className="font-medium text-brand-700 hover:underline">{rs(cashLeft)} cash at the theatres</Link>
             )}
             <span className="text-faint">Ticket amounts include GST.</span>
           </div>
@@ -83,6 +81,7 @@ export default function DashboardPage() {
               empty="No shows entered in this period."
               href={(r) => `/admin/movies/${r.key}`}
             />
+            <IncomeTable title="By region" first="Region" rows={data.regions} empty="No shows entered in this period." />
             <IncomeTable title="By theatre" first="Theatre" rows={data.theatres} empty="No shows entered in this period." />
           </div>
         </div>

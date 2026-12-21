@@ -7,6 +7,7 @@
 //
 //   --sheet "Vrushakarma"           read that sheet instead of the newest (the last one)
 //   --first-district "Hyderabad"    the district of the theatres before the first "DIST :" row
+//   --region "Kurnool"              the region they're in, Telangana unless you say
 //
 // The Excel stays on this computer: keep it out of the repo.
 import { readFileSync } from "node:fs";
@@ -24,20 +25,23 @@ const option = (name) => {
   const at = args.indexOf(name);
   return at >= 0 ? args[at + 1] : undefined;
 };
-const file = args.find((a, i) => !a.startsWith("--") && !["--sheet", "--first-district"].includes(args[i - 1]));
+const file = args.find((a, i) => !a.startsWith("--") && !["--sheet", "--first-district", "--region"].includes(args[i - 1]));
 if (!file) stop('Give the Excel file: npm run import-theatres -- "path/to/file.xls"');
 const check = args.includes("--check");
 
-let TABLES, readCentresList, saveImported, warningsOf, STARTER_LIST, DEFAULT_TIMINGS;
+let TABLES, readCentresList, saveImported, warningsOf, DEFAULT_TIMINGS, REGIONS;
 try {
   ({ TABLES } = await import("../src/backend/core/tables.ts"));
   ({ readCentresList, saveImported, warningsOf } = await import("../src/backend/theatre-import.ts"));
-  ({ STARTER_LIST } = await import("../src/shared/lines.ts"));
   ({ DEFAULT_TIMINGS } = await import("../src/shared/timings.ts"));
+  ({ REGIONS } = await import("../src/shared/regions.ts"));
 } catch (e) {
   if (e.code === "ERR_UNKNOWN_FILE_EXTENSION") stop("This needs Node 22.18 or newer.");
   throw e;
 }
+
+const region = option("--region") ?? REGIONS[0];
+if (!REGIONS.includes(region)) stop(`The region is one of: ${REGIONS.join(", ")}.`);
 
 let read;
 try {
@@ -66,7 +70,7 @@ await db.connect();
 try {
   await db.query("BEGIN");
   await db.query(TABLES);
-  result = await saveImported(db, theatres, { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, by: "import" });
+  result = await saveImported(db, theatres, { region, timings: DEFAULT_TIMINGS, by: "import" });
   await db.query(check ? "ROLLBACK" : "COMMIT");
 } catch (e) {
   await db.query("ROLLBACK").catch(() => {});

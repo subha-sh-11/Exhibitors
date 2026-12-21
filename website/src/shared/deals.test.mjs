@@ -4,7 +4,7 @@ import { round2 } from "./money.ts";
 import { termsText, weekOf, workOut } from "./deals.ts";
 
 const terms = (t) => ({ kind: "share", weekShares: [], guarantee: 0, rent: 0, rentPer: "week", fixed: 0, gstRate: 0, ...t });
-const day = (date, gross, gst = 0) => ({ date, gross, gst });
+const day = (date, gross, gst = 0) => ({ date, gross, gst, nett: gross - gst });
 const TODAY = "2026-12-31";
 const hires = (w) => w.lines.map((l) => l.hire);
 
