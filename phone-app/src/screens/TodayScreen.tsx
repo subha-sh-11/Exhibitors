@@ -1,27 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, sumOf, weekLine } from "../api";
 import { useAuth } from "../auth";
 import { Banner, IconTile, SummaryCard } from "../components/bits";
 import { DAYS_BACK } from "../components/DaySwitch";
+import { FillCard } from "../components/FillCard";
 import { FindBox, LangToggle, matching, MANY } from "../components/Pickers";
 import { HeaderOnly, Screen } from "../components/Screen";
 import { TabHeader } from "../components/TabHeader";
 import { Button, Empty, ErrorState, Loading, Row, Section } from "../components/ui";
-import { clock, daysBetween, fromDay, inr, longDate, shiftDay, shortDay, weekdayDay } from "../format";
+import { daysBetween, fromDay, inr, longDate, shiftDay, shortDay, weekdayDay } from "../format";
 import { useT } from "../i18n";
 import type { TabProps } from "../navigation";
 import { useHelp, useIsAdmin } from "../support";
 import { colors, radius, space, tabular, type } from "../theme";
 import { useLoad } from "../useLoad";
 
-const MOST_TO_ENTER = 4;
 const MOST_WAITING = 5;
+/** How often Today looks for shows that have just started, while it's open. */
+const EVERY_MINUTE = 60_000;
 
 /**
- * Today: for a manager, what to fix and what to enter next; for an admin, what to approve. Then the
- * theatres. The arrows go to the days before.
+ * Today: for a manager, first what to fix and every show to fill, each one tap from its form; for an admin,
+ * what to approve. Then the day's figures and the theatres. The arrows go to the days before.
  */
 export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
   const t = useT();
@@ -33,7 +36,20 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
   // Null for today; else the day the arrows went back to.
   const [day, setDay] = useState<string | null>(null);
   const userId = me?.user.id ?? "";
-  const { data, error, refreshing, reload } = useLoad(() => api.today(day ?? undefined), day ? `${userId}|${day}` : userId);
+  const { data, error, refreshing, reload, refresh } = useLoad(() => api.today(day ?? undefined), day ? `${userId}|${day}` : userId);
+
+  // A show that has just started appears without pulling down.
+  useFocusEffect(
+    useCallback(() => {
+      const id = setInterval(() => void refresh(), EVERY_MINUTE);
+      return () => clearInterval(id);
+    }, [refresh]),
+  );
+  // The Today tab says how many shows are waiting: to fill and fix for a manager, to approve for an admin.
+  const badge = !data ? 0 : admin ? data.waitingCount : (data.toEnterCount ?? data.toEnter.length) + data.sentBack.length;
+  useEffect(() => {
+    navigation.setOptions({ tabBarBadge: badge ? (badge > 99 ? "99+" : badge) : undefined });
+  }, [navigation, badge]);
 
   // The day on screen.
   const shown = data ? data.date : null;
@@ -85,9 +101,66 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
   const open = data.theatres.filter((x) => x.running || x.movies.length);
   const theatres = matching(data.theatres, find, (x) => x.theatre);
   const first = allWaiting ? waiting : waiting.slice(0, MOST_WAITING);
+  const toFillCount = data.toEnterCount ?? toEnter.length;
+  const yesterday = shiftDay(data.today, -1);
 
   return (
     <Screen header={header} refreshing={refreshing} onRefresh={reload}>
+      {toFix.length ? (
+        <Section title={t("Fix these first")}>
+          {toFix.map((s) => (
+            <Row
+              key={`${s.theatreId}|${s.date}|${s.screenId}|${s.slotKey}`}
+              left={<IconTile name="return-up-back-outline" />}
+              title={[s.label, s.movieName].filter(Boolean).join(" · ")}
+              subtitle={
+                <View style={{ marginTop: 2, gap: 2 }}>
+                  <Text style={type.sub}>{[s.theatreName, s.screenName, s.date === data.today ? t("Today") : shortDay(s.date)].join(" · ")}</Text>
+                  <Text style={[type.sub, { color: colors.danger, lineHeight: 19 }]}>
+                    {s.noteBy || t("The admin")}: {s.note}
+                  </Text>
+                </View>
+              }
+              onPress={() => {
+                setTheatreId(s.theatreId);
+                navigation.navigate("ShowEntry", { theatreId: s.theatreId, movieId: s.movieId, date: s.date, screenId: s.screenId, slotKey: s.slotKey });
+              }}
+            />
+          ))}
+        </Section>
+      ) : null}
+
+      {admin ? null : toEnter.length ? (
+        <View style={{ marginTop: space(5) }}>
+          <Text style={styles.fillTitle}>
+            {t("Fill these shows")} · {toFillCount}
+          </Text>
+          <Text style={styles.fillHint}>Tap a show, type what it sold, and send it.</Text>
+          {toEnter.map((s) => (
+            <FillCard
+              key={`${s.theatreId}|${s.date}|${s.screenId}|${s.slotKey}`}
+              show={s}
+              today={data.today}
+              yesterday={yesterday}
+              showTheatre={manyTheatres}
+              onPress={() => {
+                setTheatreId(s.theatreId);
+                const show = { theatreId: s.theatreId, date: s.date, screenId: s.screenId, slotKey: s.slotKey };
+                if (s.movieId) navigation.navigate("ShowEntry", { ...show, movieId: s.movieId });
+                else navigation.navigate("PickMovie", show);
+              }}
+            />
+          ))}
+          {toFillCount > toEnter.length ? (
+            <Text style={[styles.fillHint, { marginTop: space(2) }]}>{toFillCount - toEnter.length} more after these.</Text>
+          ) : null}
+        </View>
+      ) : !toFix.length ? (
+        <View style={{ marginTop: space(5) }}>
+          <Banner tone="success" title={t("All shows filled")} body="The next show appears here as soon as it starts." />
+        </View>
+      ) : null}
+
       {dayNav}
       {open.length ? (
         <SummaryCard
@@ -148,58 +221,6 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
         </View>
       ) : null}
 
-      {toFix.length ? (
-        <Section title={t("Fix these first")}>
-          {toFix.map((s) => (
-            <Row
-              key={`${s.theatreId}|${s.date}|${s.screenId}|${s.slotKey}`}
-              left={<IconTile name="return-up-back-outline" />}
-              title={[s.label, s.movieName].filter(Boolean).join(" · ")}
-              subtitle={
-                <View style={{ marginTop: 2, gap: 2 }}>
-                  <Text style={type.sub}>{[s.theatreName, s.screenName, s.date === data.today ? t("Today") : shortDay(s.date)].join(" · ")}</Text>
-                  <Text style={[type.sub, { color: colors.danger, lineHeight: 19 }]}>
-                    {s.noteBy || t("The admin")}: {s.note}
-                  </Text>
-                </View>
-              }
-              onPress={() => {
-                setTheatreId(s.theatreId);
-                navigation.navigate("ShowEntry", { theatreId: s.theatreId, movieId: s.movieId, date: s.date, screenId: s.screenId, slotKey: s.slotKey });
-              }}
-            />
-          ))}
-        </Section>
-      ) : null}
-
-      {toEnter.length ? (
-        <Section
-          title={t("To enter")}
-          footer={toEnter.length > MOST_TO_ENTER ? `${toEnter.length - MOST_TO_ENTER} more. Open the theatre to see them all.` : "Send each one when the show ends."}
-        >
-          {toEnter.slice(0, MOST_TO_ENTER).map((s) => (
-            <Row
-              key={`${s.theatreId}|${s.screenId}|${s.slotKey}`}
-              left={<IconTile name="create-outline" />}
-              title={[s.label, s.time ? clock(s.time) : null].filter(Boolean).join(" · ")}
-              subtitle={[manyTheatres ? s.theatreName : null, s.screenName].filter(Boolean).join(" · ")}
-              onPress={() => {
-                setTheatreId(s.theatreId);
-                navigation.navigate("PickMovie", { theatreId: s.theatreId, date: s.date, screenId: s.screenId, slotKey: s.slotKey });
-              }}
-            />
-          ))}
-        </Section>
-      ) : open.length && !toFix.length && !admin ? (
-        <View style={{ marginTop: space(5) }}>
-          <Banner
-            tone="success"
-            title={t("You're up to date")}
-            body={isToday ? "Every show that has started is entered. The next one shows here when it starts." : "Every show on this day is entered."}
-          />
-        </View>
-      ) : null}
-
       {data.theatres.length > MANY ? <FindBox value={find} onChange={setFind} /> : null}
       <Section
         title={admin ? t("All theatres") : t("Your theatres")}
@@ -256,6 +277,8 @@ function Arrow({ icon, label, off, onPress }: { icon: "chevron-back" | "chevron-
 }
 
 const styles = StyleSheet.create({
+  fillTitle: { ...type.title, fontSize: 18, marginHorizontal: space(4) },
+  fillHint: { ...type.sub, marginHorizontal: space(4), marginTop: 2 },
   dayNav: {
     flexDirection: "row",
     alignItems: "center",

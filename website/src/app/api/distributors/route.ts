@@ -1,7 +1,6 @@
 import { deletedDistributors, listDistributors, saveDistributor } from "@/backend/distributors";
 import { answer, readBody, requireAdmin } from "@/backend/http";
 
-// Seen by whoever makes the deals and whoever pays for them.
 export const GET = () =>
   answer(async () => {
     await requireAdmin();

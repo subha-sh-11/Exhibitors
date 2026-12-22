@@ -10,8 +10,7 @@ import { useApi } from "@/frontend/common/api";
 import { count, dayLabel, rs } from "@/frontend/common/format";
 import { CHART, Metric, Notice, PageHead } from "@/frontend/common/ui";
 import IncomeTable from "@/frontend/dashboard/IncomeTable";
-import { MovieBookings, MoviePrices } from "@/frontend/movies/MovieSections";
-import { round2 } from "@/shared/money";
+import { MoviePrices } from "@/frontend/movies/MovieSections";
 
 /** "Premiere", then Day 1, Day 2 from the release date. */
 function dayName(day: string, releaseOn: string | null) {
@@ -64,7 +63,6 @@ export default function MovieTheatrePage({ searchParams }: { searchParams: Promi
         </div>
       )}
 
-      <MovieBookings movieId={id} theatreId={theatreId} otherIncome={t ? round2(t.income - t.ticketTotal) : 0} />
       <MoviePrices movie={movie} theatreId={theatreId} />
 
       {summary && (

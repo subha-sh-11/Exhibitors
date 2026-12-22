@@ -94,7 +94,7 @@ export async function deleteMovie(id: string) {
     throw new Problem(`This movie has ${n} ${Number(n) === 1 ? "show" : "shows"} entered, so it can't be deleted. Mark it finished instead.`, 409);
   }
   if ((await query("SELECT 1 FROM exhibitor_bookings WHERE movie_id = $1 LIMIT 1", [id])).length) {
-    throw new Problem("This movie is booked from a distributor. Delete its bookings first, or mark it finished instead.", 409);
+    throw new Problem("This movie has bookings saved from before, so it can't be deleted. Mark it finished instead.", 409);
   }
   await query("DELETE FROM exhibitor_movie_prices WHERE movie_id = $1", [id]);
   await query("DELETE FROM movies WHERE id = $1", [id]);

@@ -71,19 +71,12 @@ const side = (r: Row, rate: Rate) => (rate === 5 ? r.tax.five : r.tax.eighteen);
 const fillOf = (rate: Rate) => (rate === 5 ? COLORS.five : COLORS.eighteen);
 /** The GST inside a cell's amount. */
 const gstOf = (cell: string, rate: number) => `ROUND(${cell}*${rate}/${100 + rate},2)`;
-const nettOf = (c: CellOf) => `(${c("basic5")}+${c("basic18")})`;
 
 const soldAt = (r: Row, rate: Rate, price: number) =>
   ticketGstRate(price, r.sales.is3d) === rate ? r.sales.tickets.reduce((n, l) => n + (l.price === price ? (l.qty ?? 0) : 0), 0) : 0;
 const canteenGst = (r: Row) => gstIn(r.sales.canteen, CANTEEN_GST);
 const parkingGst = (r: Row) => gstIn(r.sales.parking, PARKING_GST);
 const allGst = (r: Row) => round2(r.tax.gst + canteenGst(r) + parkingGst(r));
-
-/** The distributor's part of a show's nett, before any minimum guarantee. */
-function distributorPart(r: Row) {
-  if (r.share?.kind === "share") return round2((r.tax.nett * r.share.distributorPct) / 100);
-  return r.share?.kind === "rent" ? round2(r.tax.nett - r.rentShow) : 0;
-}
 
 /** Tickets sold at each rate, then how many in all. */
 const countColumns = (rate: Rate, prices: number[], group?: string): Column[] => [
@@ -136,41 +129,6 @@ const halves = (of: string, name: string, gst: (r: Row) => number, group?: strin
   formula(`${of}-c`, `${name} CGST`, COLORS.split, (c) => `${c(of)}-${c(`${of}-s`)}`, (r) => round2(gst(r) - round2(gst(r) / 2)), { width: 18 }),
 ];
 
-const shareColumns: Column[] = [
-  {
-    key: "pctSvc",
-    head: "SVC",
-    group: "Sharing %",
-    fill: COLORS.share,
-    value: (r, c) => (r.share?.kind === "share" ? { formula: `100-${c("pctDistributor")}`, result: round2(100 - r.share.distributorPct) } : null),
-  },
-  { key: "pctDistributor", head: "Distributor", fill: COLORS.share, value: (r) => (r.share?.kind === "share" ? r.share.distributorPct : null) },
-  {
-    key: "svc",
-    head: "SVC",
-    group: "Sharing ₹",
-    fill: COLORS.share,
-    format: MONEY,
-    sum: true,
-    value: (r, c) => (r.share ? { formula: `${nettOf(c)}-${c("distributorPart")}`, result: round2(r.tax.nett - distributorPart(r)) } : null),
-  },
-  {
-    key: "distributorPart",
-    head: "Distributor",
-    fill: COLORS.share,
-    format: MONEY,
-    sum: true,
-    value: (r, c) => {
-      if (!r.share) return null;
-      if (r.share.kind === "fixed") return 0;
-      return {
-        formula: r.share.kind === "share" ? `ROUND(${nettOf(c)}*${c("pctDistributor")}/100,2)` : `${nettOf(c)}-${c("rentShow")}`,
-        result: distributorPart(r),
-      };
-    },
-  },
-];
-
 function columnsFor(rows: Row[]): Column[] {
   // Each rate once, under the GST it carries: a 3D show's cheap tickets come under 18%.
   const pricesAt = (rate: Rate) =>
@@ -190,7 +148,8 @@ function columnsFor(rows: Row[]): Column[] {
     plain("theatre", "Theatre name", 24, (r) => r.theatre),
     plain("show", "show name", 16, (r) => r.show),
     plain("time", "Show Time", 11, (r) => clock(r.time)),
-    plain("distributor", "Distributor Name", 20, (r) => r.distributor),
+    // For the office to type in: bookings are off for now, so the app doesn't know them.
+    plain("distributor", "Distributor Name", 20, () => null),
     plain("others", "others-1", 12, () => null),
     plain("movie", "Movie Name", 20, (r) => r.movie),
 
@@ -216,7 +175,10 @@ function columnsFor(rows: Row[]): Column[] {
     formula("gstMc", "mc-GST", COLORS.eighteen, (c) => gstOf(c("mc"), MC_GST), (r) => r.tax.mcGst),
     formula("gst", "total GST", COLORS.basic, (c) => `${c("gst5")}+${c("gst18")}+${c("gstMc")}`, (r) => r.tax.gst),
 
-    ...shareColumns,
+    { key: "pctSvc", head: "SVC", group: "Sharing %", fill: COLORS.share, value: () => null },
+    { key: "pctDistributor", head: "Distributor", fill: COLORS.share, value: () => null },
+    { key: "svc", head: "SVC", group: "Sharing ₹", fill: COLORS.share, format: MONEY, value: () => null },
+    { key: "distributorPart", head: "Distributor", fill: COLORS.share, format: MONEY, value: () => null },
     { key: "rentWeek", head: "rent p.week", format: MONEY, value: (r) => r.rentWeek || null },
     amount("rentShow", "rent p.day, by show", (r) => r.rentShow, { width: 20 }),
     amount("canteen", "Canteen", (r) => r.sales.canteen),
@@ -238,7 +200,6 @@ function columnsFor(rows: Row[]): Column[] {
     ...halves("allGst", "All", allGst),
 
     plain("is3d", "3D", 6, (r) => (r.sales.is3d ? "3D" : null)),
-    plain("deal", "Deal", 34, (r) => r.deal),
     plain("status", "Status", 26, (r) => r.status),
   ];
 }

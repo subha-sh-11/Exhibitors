@@ -11,7 +11,7 @@ type Topic = [string, string];
 const ENTERING: Topic[] = [
   [
     "After every show",
-    "Open the theatre, tap the show and select the movie. Type how many tickets sold in each seat class. Then type one total for the canteen, one for parking, and one for any other income, in whole rupees. Under Paid online, type how much of all that came by UPI, card or a booking app. The app adds it all up. Send it as soon as the show ends.",
+    "Each show is at the top of Today under Fill these shows as soon as it starts, with any you missed in the last week. Tap Fill now. If the movie is wrong, tap Change the movie at the bottom. Type how many tickets sold in each seat class. Then type one total for the canteen, one for parking, and one for any other income, in whole rupees. Under Paid online, type how much of all that came by UPI, card or a booking app. The app adds it all up. Send it as soon as the show ends.",
   ],
 ];
 
@@ -35,7 +35,7 @@ const ADMIN: Topic[] = [
   ],
   ...ENTERING,
   ["Correcting an approved show", "Open it and tap Reopen to change it. Save the right numbers, then approve it again."],
-  ["Everything else", "Movies, ticket prices, theatres, managers, bookings, distributors and reports are on the website. Sign in there with the same username and password."],
+  ["Everything else", "Movies, ticket prices, theatres, managers, distributors and reports are on the website. Sign in there with the same username and password."],
 ];
 
 const BOTH: Topic[] = [
@@ -56,6 +56,10 @@ const BOTH: Topic[] = [
   [
     "The cash book",
     "Every theatre has its own. The cash from each show goes in by itself. When cash goes out, such as for wages, diesel or handing it to the office, open the theatre, tap Open the cash book and add it. What's left is the cash that should be in the theatre, so count it and check. You can go back seven days.",
+  ],
+  [
+    "The canteen",
+    "Open the theatre and tap Canteen stock. When the canteen buys something, tap Add a purchase: what it was, how many, what you paid, and the shop or bill. At the end of the day type what was sold and wasted for each item, and tap Save canteen. The morning's stock comes from yesterday's closing, and the closing works itself out. Count what's left, and type it in Closing only if it's different. The canteen book is kept apart from the shows and the cash book. You can go back seven days.",
   ],
   ["New movies", "A new movie shows under Coming up. You can select it for a show from the day it opens."],
 ];

@@ -7,6 +7,6 @@ test("there are two roles, and the admin can do everything a manager can", () =>
   for (const a of ABILITIES) assert.ok(a.who.includes("admin"), a.what);
   assert.deepEqual(
     ABILITIES.filter((a) => a.who.includes("manager")).map((a) => a.what),
-    ["Sign in to the phone app", "Enter shows for their own theatres", "Keep the cash book of their own theatres"]
+    ["Sign in to the phone app", "Enter shows for their own theatres", "Keep the cash book of their own theatres", "Keep the canteen book of their own theatres"]
   );
 });

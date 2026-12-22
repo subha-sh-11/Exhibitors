@@ -18,10 +18,10 @@ admin pages ──> website/src/app/api ────┘
 There are two roles:
 
 - **Admin**: the website and the phone app. Does everything: theatres, movies, prices, managers, distributors,
-  bookings, cash books, approving shows, and downloading each day's Excel report.
+  cash books, approving shows, each day's Excel report, and reports by state, region, theatre or movie.
 - **Manager**: the phone app only, for the theatres an admin gives them. After each show they type the tickets sold
   in each seat class, and one total each for canteen, parking and other income, how much of it was paid online, and if the
-  show was in 3D. They also enter money that goes out, in the theatre's cash book.
+  show was in 3D. They also enter money that goes out, in the theatre's cash book, and keep each canteen's stock in its canteen book.
 
 The pages and the server are one Next.js project, so there is one thing to run and one to put online, and
 sign-in works without extra setup. The code is still kept apart: see "Where things go" in the

@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { bookedHere, movieRuns } from "@/backend/bookings";
 import { startsLater, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
 import { isClock, isoDate, words } from "@/backend/core/input";
@@ -73,16 +72,6 @@ export async function saveShow(theatreId: string, who: Enterer, body: Record<str
   const movie = await getMovie(String(body.movieId ?? ""));
   if (movie.status === "finished") throw new Problem("This movie has finished, so its shows can't be entered.");
   if (opensLater(movie, date)) throw new Problem("This movie hadn't opened on that day.");
-  if (!bookedHere(await movieRuns(movie.id), movie.id, theatreId, date)) {
-    const entered = await query("SELECT 1 FROM exhibitor_shows WHERE theatre_id = $1 AND movie_id = $2 AND date = $3 LIMIT 1", [
-      theatreId,
-      movie.id,
-      date,
-    ]);
-    if (!entered.length) {
-      throw new Problem(`This movie isn't booked at this theatre on that day. ${who.managerId ? "Ask the admin to check the booking." : "Check its booking."}`);
-    }
-  }
 
   const setup = await getSetup(theatreId);
   const slotKey = words(body.slotKey, 60);

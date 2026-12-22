@@ -1,59 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Booking } from "@/backend/bookings";
 import type { MovieInfo } from "@/backend/movies";
-import BookingTable from "@/frontend/bookings/BookingTable";
 import { api, messageOf, useApi } from "@/frontend/common/api";
-import { rs } from "@/frontend/common/format";
 import PriceEditor, { bodyOf, draftOf, type PriceDraft } from "@/frontend/common/PriceEditor";
-import { Metric, Notice, primary, secondary } from "@/frontend/common/ui";
+import { Notice, primary } from "@/frontend/common/ui";
 import type { PriceList } from "@/shared/lines";
-import { round2 } from "@/shared/money";
 
-// The parts of a movie at one theatre: who supplied it and on what terms, and its ticket prices there.
-
-/** Who supplied the movie for this theatre, and what the theatre kept from it. */
-export function MovieBookings({ movieId, theatreId, otherIncome }: { movieId: string; theatreId: string; otherIncome: number }) {
-  const { data, error } = useApi<{ bookings: Booking[] }>(`/api/bookings?movieId=${encodeURIComponent(movieId)}`);
-  const all = data?.bookings ?? [];
-  const bookings = all.filter((b) => b.theatreId === theatreId);
-  const nett = round2(bookings.reduce((n, b) => n + b.working.nett, 0));
-  const hire = round2(bookings.reduce((n, b) => n + b.working.hire, 0));
-  const note = !data
-    ? ""
-    : bookings.length
-      ? "Its shows can be entered here only on these dates."
-      : all.length
-        ? "Booked at other theatres but not this one, so its shows can't be entered here."
-        : "Not booked from a distributor yet, so its shows can be entered here.";
-  return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-strong">Distributor and bookings</h3>
-          <p className="mt-0.5 max-w-2xl text-sm text-faint">{note}</p>
-        </div>
-        <Link href={`/admin/bookings?movie=${encodeURIComponent(movieId)}&theatre=${encodeURIComponent(theatreId)}`} className={secondary}>
-          Add booking
-        </Link>
-      </div>
-      {error && <Notice tone="error">{error}</Notice>}
-      {bookings.length > 0 && (
-        <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric label="Ticket nett" value={rs(nett)} />
-            <Metric label="Film hire" value={rs(hire)} hint="Before GST" />
-            <Metric label="Canteen, parking, other" value={rs(otherIncome)} />
-            <Metric label="Theatre kept" value={rs(round2(nett - hire + otherIncome))} hint="Nett less film hire, plus other income" />
-          </div>
-          <BookingTable bookings={bookings} hide="movie" empty="" />
-        </>
-      )}
-    </section>
-  );
-}
+// A movie's ticket prices, at one theatre or at all of them.
 
 type MoviePriceData = { prices: PriceList; usual: PriceList; savedAt: number | null };
 

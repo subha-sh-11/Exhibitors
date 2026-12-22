@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { Distributor } from "@/backend/distributors";
 import { api, messageOf } from "@/frontend/common/api";
-import { rs } from "@/frontend/common/format";
 import { field, Label, Notice, primary, secondary } from "@/frontend/common/ui";
 
 /** Adds a distributor, or changes one. */
@@ -71,9 +70,5 @@ export default function DistributorForm({
   );
 }
 
-/** A balance in words: money owed, an advance they hold, or nothing. */
-export const balanceLabel = (n: number) => (n < 0 ? "Advance with them" : "Still to pay");
-
 /** What deleting a distributor means, said before it's done. */
-export const deletingMeans = (balance: number) =>
-  `${balance > 0 ? `You still have ${rs(balance)} to pay them. ` : ""}They leave every list, and nothing new can be booked from them. Their bookings and payments are kept.`;
+export const deletingMeans = "They leave the list. You can bring them back from Deleted distributors at the bottom of the page.";

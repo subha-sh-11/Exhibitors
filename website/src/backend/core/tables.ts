@@ -170,6 +170,31 @@ export const TABLES = `
     removed_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
+  -- The canteen book: each theatre's canteen stock, item by item. It is kept apart: nothing about shows, the cash
+  -- book or the reports reads these tables, and nothing here reads theirs.
+  -- An item the canteen keeps, with what one sells for. Removing one keeps it, for the days it was on.
+  CREATE TABLE IF NOT EXISTS exhibitor_canteen_items (
+    id TEXT PRIMARY KEY, theatre_id TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL DEFAULT 'pcs',
+    price NUMERIC(14,2) NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), removed_at TIMESTAMPTZ
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS exhibitor_canteen_items_name ON exhibitor_canteen_items (theatre_id, lower(name)) WHERE removed_at IS NULL;
+  -- One item on one day. opening is kept only when it isn't the day before's closing, and counted only when the
+  -- count wasn't what the stock should be. price is what one sold for that day.
+  CREATE TABLE IF NOT EXISTS exhibitor_canteen_stock (
+    theatre_id TEXT NOT NULL, date DATE NOT NULL, item_id TEXT NOT NULL,
+    opening NUMERIC(12,2), sold NUMERIC(12,2) NOT NULL DEFAULT 0, wasted NUMERIC(12,2) NOT NULL DEFAULT 0,
+    counted NUMERIC(12,2), price NUMERIC(14,2) NOT NULL DEFAULT 0,
+    saved_by TEXT NOT NULL, saved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (theatre_id, date, item_id)
+  );
+  -- What the canteen bought: how many, what was paid for them all, and anything to say about it.
+  CREATE TABLE IF NOT EXISTS exhibitor_canteen_purchases (
+    id TEXT PRIMARY KEY, theatre_id TEXT NOT NULL, date DATE NOT NULL, item_id TEXT NOT NULL,
+    qty NUMERIC(12,2) NOT NULL, amount NUMERIC(14,2) NOT NULL, note TEXT NOT NULL DEFAULT '',
+    entered_by TEXT NOT NULL, manager_id TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS exhibitor_canteen_purchases_where ON exhibitor_canteen_purchases (theatre_id, date);
+
   -- Who supplies the movies.
   CREATE TABLE IF NOT EXISTS exhibitor_distributors (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',

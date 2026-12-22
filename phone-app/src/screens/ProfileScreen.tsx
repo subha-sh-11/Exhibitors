@@ -37,7 +37,7 @@ export default function ProfileScreen({ navigation }: TabProps<"ProfileTab">) {
       <Section
         footer={
           admin
-            ? "Here you can enter, approve and send back shows at every theatre. Movies, prices, managers, bookings and reports are on the website."
+            ? "Here you can enter, approve and send back shows at every theatre. Movies, prices, managers, distributors and reports are on the website."
             : "You send each show. The admin approves it, or sends it back to you with a note."
         }
       >

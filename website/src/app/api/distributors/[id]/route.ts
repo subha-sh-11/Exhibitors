@@ -15,7 +15,7 @@ export const PATCH = (req: Request, { params }: Ctx) =>
     return { distributor: await saveDistributor((await params).id, await readBody(req)) };
   });
 
-/** Their bookings and payments are kept, and /restore brings them back. */
+/** /restore brings them back. */
 export const DELETE = (_req: Request, { params }: Ctx) =>
   answer(async () => {
     const { email: by } = await requireAdmin();

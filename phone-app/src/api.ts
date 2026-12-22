@@ -201,6 +201,58 @@ export type CashBook = {
 };
 export type MoneyOutInput = { date: string; amount: number; kind: string; note: string };
 
+/** What a canteen item is counted in, as in the website's src/shared/canteen.ts. */
+export const UNITS = ["pcs", "packets", "bottles", "cups", "plates", "kg", "litres", "boxes"] as const;
+/** An item on the canteen's list. price is what one sells for. */
+export type CanteenItemRef = { id: string; name: string; unit: string; price: number };
+/** One item on one day of the canteen book. */
+export type CanteenItem = CanteenItemRef & {
+  removed: boolean;
+  /** What the day before closed at. */
+  carried: number;
+  opening: number;
+  bought: number;
+  boughtAmount: number;
+  sold: number;
+  wasted: number;
+  /** What should be left. */
+  expected: number;
+  /** What was counted, when it wasn't what should be left. */
+  counted: number | null;
+  closing: number;
+  difference: number;
+  sales: number;
+  saved: boolean;
+};
+export type CanteenPurchase = {
+  id: string;
+  date: string;
+  itemId: string;
+  item: string;
+  unit: string;
+  qty: number;
+  amount: number;
+  note: string;
+  enteredBy: string;
+  /** Not for a manager when an admin entered it, or it's too old. */
+  canChange: boolean;
+};
+export type CanteenDay = {
+  theatre: { id: string; name: string };
+  date: string;
+  today: string;
+  canChange: boolean;
+  saved: { by: string; at: string } | null;
+  items: CanteenItem[];
+  purchases: CanteenPurchase[];
+  totals: { bought: number; sales: number };
+};
+export type ItemInput = { name: string; unit: string; price: number };
+/** For an item on the list, or a new one. */
+export type PurchaseInput = { date: string; itemId?: string; newItem?: ItemInput; qty: string; amount: number; note: string };
+/** Typed numbers stay as text. An empty opening is the day before's closing, and an empty closing what should be left. */
+export type StockInput = { itemId: string; opening: string; sold: string; wasted: string; closing: string };
+
 export type DayView = {
   date: string;
   today: string;
@@ -250,6 +302,9 @@ export type ShowToDo = ShowRef & {
   income: number;
 };
 
+/** A show that has started with nothing entered for it, and the movie it most likely was. */
+export type ShowToFill = ShowRef & { time: string; movieId: string | null; movieName: string | null };
+
 export type TodayOverview = {
   today: string;
   /** The day shown: today, or the one asked for. An older server leaves it out. */
@@ -259,8 +314,10 @@ export type TodayOverview = {
   /** For an admin: the oldest shows waiting for approval, and how many there are in all. */
   waiting: ShowToDo[];
   waitingCount: number;
-  /** For a manager: started on the day and not entered yet. */
-  toEnter: (ShowRef & { time: string | null })[];
+  /** For a manager: shows that have started and aren't entered yet, from the last week, oldest first. */
+  toEnter: ShowToFill[];
+  /** How many there are in all. An older server leaves it out. */
+  toEnterCount?: number;
   theatres: (Totals & {
     theatre: TheatreRef;
     date: string;
@@ -334,6 +391,18 @@ export const api = {
   correctMoneyOut: (theatreId: string, id: string, input: MoneyOutInput) =>
     request<{ ok: true }>(`/theatres/${theatreId}/money-out/${id}`, send("PUT", input)),
   removeMoneyOut: (theatreId: string, id: string) => request<{ ok: true }>(`/theatres/${theatreId}/money-out/${id}`, send("DELETE", {})),
+  /** One day of a theatre's canteen book, and changing it. */
+  canteen: (theatreId: string, date: string) => request<CanteenDay>(`/theatres/${theatreId}/canteen?date=${date}`),
+  saveCanteen: (theatreId: string, date: string, items: StockInput[]) =>
+    request<{ ok: true }>(`/theatres/${theatreId}/canteen`, send("PUT", { date, items })),
+  addCanteenItem: (theatreId: string, input: ItemInput) => request<{ id: string }>(`/theatres/${theatreId}/canteen/items`, send("POST", input)),
+  editCanteenItem: (theatreId: string, id: string, input: ItemInput) =>
+    request<{ ok: true }>(`/theatres/${theatreId}/canteen/items/${id}`, send("PUT", input)),
+  removeCanteenItem: (theatreId: string, id: string) => request<{ ok: true }>(`/theatres/${theatreId}/canteen/items/${id}`, send("DELETE", {})),
+  addPurchase: (theatreId: string, input: PurchaseInput) => request<{ ok: true }>(`/theatres/${theatreId}/canteen/purchases`, send("POST", input)),
+  editPurchase: (theatreId: string, id: string, input: PurchaseInput) =>
+    request<{ ok: true }>(`/theatres/${theatreId}/canteen/purchases/${id}`, send("PUT", input)),
+  removePurchase: (theatreId: string, id: string) => request<{ ok: true }>(`/theatres/${theatreId}/canteen/purchases/${id}`, send("DELETE", {})),
   /** Closes the day for every movie at the theatre. */
   closeDay: (theatreId: string, date: string) =>
     request<{ ok: true }>(`/theatres/${theatreId}/close-day`, send("POST", { date })),

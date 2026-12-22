@@ -1,4 +1,3 @@
-import { listBookings, type Booking } from "@/backend/bookings";
 import { addDays, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
@@ -28,27 +27,16 @@ type SumRow = {
   run_collected: string;
 };
 
-/** The booking that covers the day, else the one nearest to it. */
-function bookingOn(list: Booking[], date: string): Booking | undefined {
-  return (
-    list.find((b) => b.startsOn <= date && (!b.endsOn || b.endsOn >= date)) ??
-    [...list].filter((b) => b.startsOn <= date).sort((a, b) => b.startsOn.localeCompare(a.startsOn))[0] ??
-    [...list].sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0]
-  );
-}
-
 /**
- * Every theatre the movie plays at: its booked theatres and any with shows, or every theatre while it
- * has no booking. A deleted theatre is there only for the shows it had. Gross is what the tickets sold for, GST included; nett is that less the GST and
- * the maintenance charge. The run adds up every day up to and including this one.
+ * Every theatre the movie can play at, and any deleted one only for the shows it had. Gross is what the tickets
+ * sold for, GST included; nett is that less the GST and the maintenance charge. The run adds up every day up to and including this one.
  */
 export async function movieReport(movieId: string, day: string | null) {
   const movie = await getMovie(movieId);
   const today = todayInIndia();
-  const [theatres, numbers, bookings, [span]] = await Promise.all([
+  const [theatres, numbers, [span]] = await Promise.all([
     listTheatres({ withDeleted: true }),
     query<{ id: string; sno: number | null }>("SELECT id::text AS id, sno FROM theatres"),
-    listBookings({ movieId }),
     query<{ first: string | null; last: string | null }>(
       "SELECT MIN(date)::text AS first, MAX(date)::text AS last FROM exhibitor_shows WHERE movie_id = $1",
       [movieId]
@@ -56,8 +44,8 @@ export async function movieReport(movieId: string, day: string | null) {
   ]);
   const date = day ? isoDate(day) : movie.status === "finished" && span.last ? span.last : today;
 
-  // From the earliest of its release, first show and first booked day, to today.
-  const starts = [movie.releaseOn, span.first, ...bookings.map((b) => b.startsOn)].filter((d): d is string => !!d && d <= today);
+  // From the earlier of its release and first show, to today.
+  const starts = [movie.releaseOn, span.first].filter((d): d is string => !!d && d <= today);
   const first = [...starts].sort()[0] ?? today;
   const days: { date: string; name: string | null }[] = [];
   for (let d = today; d >= first && days.length < MOST_DAYS; d = addDays(d, -1)) days.push({ date: d, name: dayName(d, movie.releaseOn) });
@@ -86,11 +74,9 @@ export async function movieReport(movieId: string, day: string | null) {
   );
   const byTheatre = new Map(sums.map((r) => [r.id, r]));
   const sno = new Map(numbers.map((r) => [r.id, r.sno == null ? null : Number(r.sno)]));
-  const booked = new Map<string, Booking[]>();
-  for (const b of bookings) booked.set(b.theatreId, [...(booked.get(b.theatreId) ?? []), b]);
 
   const rows = theatres
-    .filter((t) => byTheatre.has(t.id) || (!t.removed && (!bookings.length || booked.has(t.id))))
+    .filter((t) => byTheatre.has(t.id) || !t.removed)
     .map((t) => {
       const s = byTheatre.get(t.id);
       const n = (v: string | undefined) => round2(Number(v ?? 0));
@@ -105,7 +91,6 @@ export async function movieReport(movieId: string, day: string | null) {
         district: t.district,
         type: t.type,
         screens: t.screens.length,
-        deal: bookingOn(booked.get(t.id) ?? [], date)?.termsText ?? null,
         shows: Number(s?.shows ?? 0),
         waiting: Number(s?.waiting ?? 0),
         gross,
@@ -129,7 +114,7 @@ export async function movieReport(movieId: string, day: string | null) {
         a.name.localeCompare(b.name)
     );
 
-  return { movie, today, date, days, booked: bookings.length > 0, theatres: rows };
+  return { movie, today, date, days, theatres: rows };
 }
 export type MovieReport = Awaited<ReturnType<typeof movieReport>>;
 export type ReportRow = MovieReport["theatres"][number];

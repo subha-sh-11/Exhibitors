@@ -158,7 +158,7 @@ export async function deletedTheatres() {
   return rows.map((r) => ({ id: r.id, name: r.name ?? "", detail: [...new Set([r.centre, r.region].filter(Boolean))].join(", "), at: r.at.toISOString() }));
 }
 
-/** Takes a theatre out of every list, or brings it back. Its shows, bookings, prices and managers are kept. */
+/** Takes a theatre out of every list, or brings it back. Its shows, prices and managers are kept. */
 export async function setTheatreDeleted(id: string, deleted: boolean) {
   await getTheatre(id);
   await query(`UPDATE theatres SET removed_at = ${deleted ? "COALESCE(removed_at, now())" : "NULL"} WHERE id::text = $1`, [id]);

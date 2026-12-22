@@ -38,6 +38,13 @@ const NAV: { title: string; items: Item[] }[] = [
         ),
       },
       {
+        href: "/admin/reports",
+        label: "Reports",
+        icon: (
+          <path d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
+        ),
+      },
+      {
         href: "/admin/movies",
         label: "Movies",
         icon: (
@@ -60,17 +67,17 @@ const NAV: { title: string; items: Item[] }[] = [
         ),
       },
       {
-        href: "/admin/bookings",
-        label: "Bookings",
-        icon: (
-          <path d="M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4m-7 8 2 2 4-4" />
-        ),
-      },
-      {
         href: "/admin/cash-book",
         label: "Cash book",
         icon: (
           <path d="M5 3h14v18H5V3Zm4 0v18m3.5-13H16m-3.5 4H16" />
+        ),
+      },
+      {
+        href: "/admin/canteen",
+        label: "Canteen",
+        icon: (
+          <path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm12 2h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2m4-2v2" />
         ),
       },
     ],
@@ -152,7 +159,7 @@ export default function Sidebar() {
         </span>
         <div className="flex-1 leading-tight">
           <p className="text-sm font-semibold text-white">Cine Exhibitors</p>
-          <p className="text-[11px] text-white/70">Shows, bookings &amp; accounts</p>
+          <p className="text-[11px] text-white/70">Shows, reports &amp; cash books</p>
         </div>
         <div className="md:hidden">
           <SignOut />

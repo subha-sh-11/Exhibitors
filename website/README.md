@@ -2,10 +2,11 @@
 
 The admin website, and the server the phone app (`phone-app`) talks to. It covers:
 
-- **Distributors and bookings**: who supplies each movie, which theatres it plays at, on what terms, the
-  film hire that comes to, and what's been paid.
+- **Distributors**: who supplies the movies, with their contact details. Bookings, film hire and payments
+  to distributors are switched off for now, until it's clear how the exhibitors handle them.
 - **Shows**: each show's tickets, canteen, parking and other income, sent from the app as soon as it ends.
 - **Daily report**: an Excel file for each day, with a row for every show at every theatre.
+- **Reports**: what the shows collected between any two dates, by state, region, theatre or movie.
 - **Cash book**: one for each theatre, with the cash that came in, the money that went out, and what should be left.
 
 ## Run it on this PC
@@ -21,8 +22,8 @@ You need Node 20 or newer (22.18 for `npm test` and the sample data) and a Postg
 
 ### The sample data
 
-Everyone who loads it gets the same 7 theatres across the four regions, 7 movies, 6 distributors, 19 bookings,
-668 shows, the payments, and each theatre's cash book. 41 shows are waiting for approval and 1 is sent back, so both roles have something to do.
+Everyone who loads it gets the same 7 theatres across the four regions, 7 movies, 6 distributors,
+668 shows, and each theatre's cash book. 41 shows are waiting for approval and 1 is sent back, so both roles have something to do.
 
 | Role | Sign in on | Username | Password |
 |---|---|---|---|
@@ -58,7 +59,7 @@ importing again is safe.
 | `src/app` | The addresses: the pages in `admin/`, the API in `api/`. Routes are a few lines that check the right and call the backend. | Everything |
 | `src/backend` | Everything that runs on the server: the database, signing in, and one file for each subject. | `shared` |
 | `src/frontend` | The parts pages are made of, in a folder for each subject. `common/` has the ones used everywhere. | `shared`, and types from `backend` |
-| `src/shared` | Rules both sides follow, such as GST, film hire and roles, with their tests. | Nothing else |
+| `src/shared` | Rules both sides follow, such as GST, the cash book and roles, with their tests. | Nothing else |
 
 The sample data and the script that loads it are in `sample-data`.
 
@@ -93,14 +94,12 @@ The Shows page is in `admin/canteen-parking`, its address from before tickets we
 2. **Managers**: add each manager with a username and password, or the mobile number they'll sign in with, and
    give them their theatres. Add the number they call for help on the same page.
 3. **Movies**: add the movie with its release date. Set its own ticket prices where they differ from the usual ones.
-4. **Distributors**: add who supplies the movie.
-5. **Bookings**: choose the distributor, movie, theatres, dates and terms.
+4. **Distributors**: add who supplies the movies.
 
 Managers can then sign in on the app and enter shows. They arrive under **Shows**, theatre by theatre, to
 approve or send back, and the open page picks up new ones every minute.
 
-A movie with no booking can be entered at every theatre. Once it has one, managers can enter it
-only at its booked theatres, on the booked days.
+A running movie can be entered at every theatre from its release date.
 
 ## Who does what
 
@@ -115,6 +114,10 @@ Every theatre is in one of four regions: Telangana, Andhra Pradesh, Kurnool or E
 `src/shared/regions.ts`. Admins can look at the theatres, shows and daily report one region at a time.
 
 A manager enters each show on each screen once it has started. Before that, they can only say it won't run.
+Every show that has started with nothing entered, from the last 7 days, is at the top of the manager's Today as a card
+with **Fill now**, oldest first, and the Today tab shows how many. The card opens the show's form with the movie the
+screen played last, which they can change. A past day counts only from the theatre's first entered show, and not once
+the day is closed. It's `showsToFill` in `src/backend/shows/phone.ts`.
 
 A show goes from the manager to an admin, who approves it or sends it back with a note. The note is at the top of the
 manager's Today screen, whichever day the show was. An admin finds what's waiting on the website's dashboard, and at
@@ -139,47 +142,35 @@ Every amount entered includes its GST. Half of it is SGST and half CGST.
 The maintenance charge is ₹5 a ticket unless **Edit theatre** says otherwise. Each show keeps the charge it was
 entered with. Other income has no GST worked out. The rules are in `src/shared/gst.ts`.
 
-A booking's collection for a day is what its shows' tickets add up to, approved or not, so film hire
-moves as soon as a show is sent. If the theatre's DCR differs, an admin can type that day's figure on the
-booking, which is used instead.
-
 ## The daily report
 
 **Daily report** lists the days, and **Download Excel** makes that day's file from what's been entered so far,
 approved or not. It follows the office's own sheet: tickets and value at each rate sold that day, maintenance charge
-(mc), basic, GST, sharing, rent, canteen and parking. The SGST and CGST are on the right, then each show's deal and
+(mc), basic, GST, sharing, rent, canteen and parking. The SGST and CGST are on the right, then each show's
 status. The sums are Excel formulas. The theatres are listed region by region, or choose one region for a file of its own.
 
 - Shows nobody has entered are listed too, and their status says so.
-- Sharing comes from the booking for that movie, theatre and day. A minimum guarantee isn't in it, as that is worked
-  out over the whole run: the booking's page has it.
-- Rent is the booking's on a rent deal, and otherwise the theatre's own from **Edit theatre**. A week's rent is split
-  over 7 days, then over the day's shows.
-- others-1, Rep Batta and Publicity are left empty to fill in by hand.
+- Rent is the theatre's own from **Edit theatre**. A week's rent is split over 7 days, then over the day's shows.
+- Distributor Name, others-1, the sharing columns, Rep Batta and Publicity are left empty to fill in by hand.
 
 The rows are made in `src/backend/daily-report/rows.ts` and the columns in `excel.ts` beside it.
 
-## How film hire is worked out
+## Reports
 
-Nett is the gross less the maintenance charge and the GST. Weeks run from the booking's first day.
+**Reports** adds up every show between two dates, one row per state, region, theatre or movie. Filters narrow it to
+one state, region, theatre or movie. Opening a row shows what's inside it: a state's regions, a region's theatres, a
+theatre's movies, or a movie's theatres. Back returns to the view before.
 
-| Deal | The distributor gets |
-|---|---|
-| Share of nett | Each week's percentage of the nett. The last one carries on for later weeks. |
-| ...with a minimum guarantee | The guarantee from the first day, then only the share above it. |
-| Theatre rent | The nett less the rent for the days with a collection. A week's rent is split over 7 days. |
-| Fixed hire | One amount for the run. |
+- Every show entered counts, approved or not, and the page says how many aren't approved yet.
+- Telangana is one state. Andhra Pradesh, Kurnool and Eluru are counted in Andhra Pradesh: see `src/shared/regions.ts`.
+- **Download Excel** gives a sheet for each view, on the same dates and filters. The totals are formulas.
 
-GST on the hire is added at the booking's own rate. A payment and the TDS on it both reduce the balance.
-Changing a booking's terms works its hire out again from the first day. Payments are cancelled, not
-deleted, and every change is listed on the distributor's page. Managers don't see any of this.
-
-The rules are in `src/shared/deals.ts`. `npm test` checks them.
+The sums are in `src/backend/reports/sums.ts`, and the file in `excel.ts` beside it.
 
 ## Deleting a theatre or distributor
 
-Delete only marks it, in `removed_at`. It leaves every list and the phone app, and nothing new can be entered or booked
-there. Its shows, bookings, payments and managers are kept, so past reports don't change and Bring back restores it as it was.
+Delete only marks it, in `removed_at`. It leaves every list and the phone app, and nothing new can be entered
+there. Its shows and managers are kept, so past reports don't change and Bring back restores it as it was.
 `listTheatres()` leaves deleted ones out; a report on past days asks for `listTheatres({ withDeleted: true })`, and anything
 that saves at a theatre starts with `openTheatre()`, which refuses a deleted one.
 
@@ -203,6 +194,28 @@ theatre's page. Paying a distributor from the office doesn't touch it.
 A real theatre already has some cash on its first day. An admin types it once as **Starting cash** on the theatre's cash
 book, and the first day opens with it. Until then it's ₹0. A database from when there were bank accounts keeps those tables, but
 nothing reads them any more.
+
+## The canteen book
+
+Each theatre's canteen stock, item by item, day by day. It's a library of its own: the `exhibitor_canteen_items`,
+`exhibitor_canteen_stock` and `exhibitor_canteen_purchases` tables, and `src/backend/canteen`. Nothing about shows, the cash
+book or the reports reads them, and the canteen book reads nothing of theirs. The canteen total on each show and the cash
+book's "Canteen stock" money out stay as they are.
+
+- **Items** are the theatre's own list: a name, what it's counted in, and what one sells for. A manager adds them, or
+  types a new one with a purchase.
+- **Purchases** are what the canteen bought: the item, how many, what was paid for them all, and a description such as
+  the shop or bill number.
+- **Each day**, for each item: the **opening** is the day before's closing, **bought** is what that day's purchases add up
+  to, then the manager types what was **sold** and **wasted**. What should be left works itself out. If the manager counts
+  something else and types it as the **closing**, the count is kept and the difference shows as missing or extra.
+
+No balance is stored (`src/shared/canteen.ts` works each day out from the first), so correcting an old day or purchase puts
+every later day right. Sales are sold × the item's price on the day it was saved. A manager can go back 7 days; an admin any day.
+
+Admins see every canteen on **Canteen**: by theatre, then one theatre by item and day by day, and an Excel file with sheets
+by theatre, by item, stock by day, and purchases. Wastage, missing stock and stock left are valued at what each item cost:
+all that was paid for it, over how many were bought.
 
 ## What a new show's ticket prices are
 

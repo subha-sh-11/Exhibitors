@@ -1,6 +1,5 @@
 import type { PhoneUser } from "@/backend/access/phone";
 import { officeContact } from "@/backend/admins";
-import { bookedHere, movieRuns } from "@/backend/bookings";
 import { cashOn } from "@/backend/cash-book/book";
 import { addDays, clockInIndia, startsLater, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
@@ -72,11 +71,10 @@ async function daysAt(theatres: TheatreInfo[], day: string) {
   const today = todayInIndia();
   if (date > today) throw new Problem("You can't open a day that hasn't come yet.");
   const ids = theatres.map((t) => t.id);
-  const [setups, cash, movies, runs, enteredRows, closedRows, recentRows] = await Promise.all([
+  const [setups, cash, movies, enteredRows, closedRows, recentRows] = await Promise.all([
     getSetups(ids),
     cashOn(ids, date),
     listMovies(),
-    movieRuns(),
     query<ShowRow>(`SELECT ${SHOW} FROM ${SHOW_FROM} WHERE s.theatre_id = ANY($1) AND s.date = $2`, [ids, date]),
     query<Closed>("SELECT theatre_id, closed_at FROM exhibitor_days WHERE theatre_id = ANY($1) AND date = $2", [ids, date]),
     // Each usual show's latest day in the past week, for start times moved for a long movie.
@@ -151,31 +149,19 @@ async function daysAt(theatres: TheatreInfo[], day: string) {
       };
     });
 
-    // A show already entered stays open to corrections, even if its booking has changed since.
-    const canEnter = (m: MovieInfo) =>
-      m.status === "running" && !opensLater(m, date) && (bookedHere(runs, m.id, theatre.id, date) || shows.some((s) => s.movieId === m.id));
+    const canEnter = (m: MovieInfo) => m.status === "running" && !opensLater(m, date);
     // A finished movie stays here only for shows already entered for it.
     const here = movies.filter((m) => canEnter(m) || shows.some((s) => s.movieId === m.id));
-    // The week each movie playing here is in on this day: from its release, or from its first booked day
-    // here when it has no release date.
+    // The week each movie playing here is in on this day, counted from its release.
     const weeks = here.flatMap((m) => {
-      const booked = runs.filter((r) => r.movieId === m.id && r.theatreId === theatre.id && r.startsOn <= date).map((r) => r.startsOn);
-      const start = m.releaseOn ?? booked.sort()[0];
+      const start = m.releaseOn;
       if (!start || start > date) return [];
       const n = Math.floor(daysBetween(start, date) / 7) + 1;
       return [{ movieId: m.id, n, from: addDays(start, 7 * (n - 1)) }];
     });
 
-    /** When a movie still to come opens here: its release, or its booking's first day if that's later. */
-    const opensHere = (m: MovieInfo) => {
-      const booked = runs.filter((r) => r.movieId === m.id);
-      if (!booked.length) return opensLater(m, date) ? { on: m.releaseOn } : null;
-      const next = booked
-        .filter((r) => r.theatreId === theatre.id && (!r.endsOn || r.endsOn >= date))
-        .sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0];
-      if (!next || (next.startsOn <= date && !opensLater(m, date))) return null;
-      return { on: m.releaseOn && m.releaseOn > next.startsOn ? m.releaseOn : next.startsOn };
-    };
+    /** When a movie still to come opens: its release. */
+    const opensHere = (m: MovieInfo) => (opensLater(m, date) ? { on: m.releaseOn } : null);
     return {
       weeks,
       view: {
@@ -270,18 +256,86 @@ async function showsToDo(theatres: { id: string; name: string }[], statuses: Sho
   }));
 }
 
+/** How many days back a manager is asked about a show nobody entered. The app's day arrows go as far. */
+const LOOK_BACK = 7;
+/** The most shows to fill sent at once. The rest follow as these are entered. */
+const MOST_TO_FILL = 40;
+
+/**
+ * For a manager: every show time that has started with nothing entered for it, from today back LOOK_BACK days, oldest
+ * first, so one tap opens it. Only on days a movie was running and the day isn't closed, and a past day only from the
+ * theatre's first entered show, so a new theatre isn't asked about days before it used the app. Each comes with the
+ * movie the screen played last before it, if that's still open, so the manager needn't choose; they can change it.
+ */
+async function showsToFill(theatres: TheatreInfo[], today: string) {
+  if (!theatres.length) return { shows: [], count: 0 };
+  const ids = theatres.map((t) => t.id);
+  const from = addDays(today, -LOOK_BACK);
+  type Slot = { theatre_id: string; day: string; screen_id: string; slot_key: string; movie_id: string; time: string | null; ran: boolean };
+  const [setups, movies, entered, closed, firsts] = await Promise.all([
+    getSetups(ids),
+    listMovies(),
+    // A week further back too, for the movie each screen played last.
+    query<Slot>(
+      `SELECT theatre_id, date::text AS day, screen_id, slot_key, movie_id, time, reason IS NULL AS ran FROM exhibitor_shows
+        WHERE theatre_id = ANY($1) AND date >= $2 ORDER BY date, time NULLS FIRST`,
+      [ids, addDays(from, -LOOK_BACK)]
+    ),
+    query<{ theatre_id: string; day: string }>("SELECT theatre_id, date::text AS day FROM exhibitor_days WHERE theatre_id = ANY($1) AND date >= $2", [ids, from]),
+    query<{ theatre_id: string; first: string }>("SELECT theatre_id, MIN(date)::text AS first FROM exhibitor_shows WHERE theatre_id = ANY($1) GROUP BY 1", [ids]),
+  ]);
+  const taken = new Set(entered.map((r) => `${r.theatre_id}|${r.day}|${slotId(r.screen_id, r.slot_key)}`));
+  const shut = new Set(closed.map((r) => `${r.theatre_id}|${r.day}`));
+  const firstAt = new Map(firsts.map((r) => [r.theatre_id, r.first]));
+  const played = entered.filter((r) => r.ran);
+  /** The movie of the last show that ran on this screen before this one. */
+  const lastOn = (theatreId: string, screenId: string, date: string, time: string) =>
+    played.findLast((r) => r.theatre_id === theatreId && r.screen_id === screenId && (r.day < date || (r.day === date && (r.time ?? "") <= time)))?.movie_id;
+  const now = clockInIndia();
+  const shows = [];
+  for (let date = from; date <= today; date = addDays(date, 1)) {
+    const running = movies.filter((m) => m.status === "running" && !opensLater(m, date)).map((m) => ({ id: m.id, name: m.name }));
+    if (!running.length) continue;
+    for (const t of theatres) {
+      if (shut.has(`${t.id}|${date}`) || (date < today && (firstAt.get(t.id) ?? today) > date)) continue;
+      for (const screen of t.screens) {
+        for (const x of setups.get(t.id)?.timings ?? []) {
+          if (taken.has(`${t.id}|${date}|${slotId(screen.id, x.key)}`) || (date === today && x.time > now)) continue;
+          const last = lastOn(t.id, screen.id, date, x.time);
+          const movie = running.find((m) => m.id === last) ?? (running.length === 1 ? running[0] : null);
+          shows.push({
+            theatreId: t.id,
+            theatreName: t.name,
+            date,
+            screenId: screen.id,
+            screenName: screen.name,
+            slotKey: x.key,
+            label: x.label,
+            time: x.time,
+            /** The movie it most likely was, or null for the manager to choose. */
+            movieId: movie?.id ?? null,
+            movieName: movie?.name ?? null,
+          });
+        }
+      }
+    }
+  }
+  shows.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.theatreName.localeCompare(b.theatreName));
+  return { shows: shows.slice(0, MOST_TO_FILL), count: shows.length };
+}
+
 /** A day at each of their theatres, today unless another is asked for: what's waiting for them, and the movies entered so far. */
 export async function phoneToday(user: PhoneUser, day?: string | null) {
   const today = todayInIndia();
   const date = day ? isoDate(day) : today;
   const theatres = (await theatresOf(user)).sort((a, b) => a.name.localeCompare(b.name));
   const admin = user.role === "admin";
-  const [days, toDo, [count]] = await Promise.all([
+  const [days, toDo, [count], toFill] = await Promise.all([
     daysAt(theatres, date),
     showsToDo(theatres, admin ? ["SUBMITTED", "DID_NOT_RUN"] : ["SENT_BACK"]),
     admin ? query<{ n: string }>("SELECT COUNT(*) AS n FROM exhibitor_shows WHERE status IN ('SUBMITTED', 'DID_NOT_RUN') AND theatre_id = ANY($1)", [theatres.map((t) => t.id)]) : [{ n: "0" }],
+    admin ? { shows: [], count: 0 } : showsToFill(theatres, today),
   ]);
-  const now = clockInIndia();
   return {
     today,
     /** The day shown. */
@@ -291,26 +345,9 @@ export async function phoneToday(user: PhoneUser, day?: string | null) {
     /** For an admin: the oldest shows waiting for approval, and how many there are in all. */
     waiting: admin ? toDo : [],
     waitingCount: Number(count.n),
-    /** For a manager: shows that have started on the day and aren't entered yet. A closed day has none. */
-    toEnter: (admin ? [] : days)
-      .filter((d) => !d.closedAt && d.movies.some((m) => m.canEnter))
-      .flatMap((d) =>
-        d.screens.flatMap((screen) =>
-          screen.shows
-            .filter((x) => x.status === "OPEN" && x.time && (date < today || x.time <= now))
-            .map((x) => ({
-              theatreId: d.theatre.id,
-              theatreName: d.theatre.name,
-              date,
-              screenId: screen.id,
-              screenName: screen.name,
-              slotKey: x.slotKey,
-              label: x.label,
-              time: x.time,
-            }))
-        )
-      )
-      .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
+    /** For a manager: shows that have started and aren't entered yet, on any of the last few days, whichever day is shown. */
+    toEnter: toFill.shows,
+    toEnterCount: toFill.count,
     theatres: days.map((d) => {
       const slots = d.screens.flatMap((s) => s.shows);
       return {

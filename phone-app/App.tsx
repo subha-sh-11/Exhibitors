@@ -16,6 +16,9 @@ import { ErrorState, Loading } from "./src/components/ui";
 import { LangProvider, useT } from "./src/i18n";
 import type { RootStackParamList, TabParamList } from "./src/navigation";
 import AddShowScreen from "./src/screens/AddShowScreen";
+import CanteenItemScreen from "./src/screens/CanteenItemScreen";
+import CanteenPurchaseScreen from "./src/screens/CanteenPurchaseScreen";
+import CanteenScreen from "./src/screens/CanteenScreen";
 import CashBookScreen from "./src/screens/CashBookScreen";
 import DaySummaryScreen from "./src/screens/DaySummaryScreen";
 import HelpScreen from "./src/screens/HelpScreen";
@@ -121,6 +124,9 @@ function Routes() {
           <Stack.Screen name="DaySummary" component={DaySummaryScreen} options={{ title: t("Day summary") }} />
           <Stack.Screen name="CashBook" component={CashBookScreen} options={{ title: t("Cash book") }} />
           <Stack.Screen name="MoneyOut" component={MoneyOutScreen} options={{ title: t("Add money out") }} />
+          <Stack.Screen name="Canteen" component={CanteenScreen} options={{ title: t("Canteen") }} />
+          <Stack.Screen name="CanteenPurchase" component={CanteenPurchaseScreen} options={{ title: t("Add a purchase") }} />
+          <Stack.Screen name="CanteenItem" component={CanteenItemScreen} options={{ title: t("Add an item") }} />
         </>
       )}
     </Stack.Navigator>

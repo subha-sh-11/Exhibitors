@@ -12,7 +12,7 @@ import ShowEntryForm from "@/frontend/shows/ShowEntryForm";
 import { NOTHING_SOLD, type ShowSales, type TicketLine } from "@/shared/lines";
 
 // One theatre on one day of a movie, opened from the movie's daily report: each show time,
-// what was entered for it, and how the day's money is shared.
+// what was entered for it, and what the day's money comes to.
 
 type Show = TheatreDay["shows"][number];
 
@@ -323,7 +323,7 @@ export default function TheatreDayDrawer({
           )}
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-faint">How the share is worked out</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-faint">How the day's money adds up</h3>
             <Working view={view} />
           </section>
         </>
@@ -418,11 +418,10 @@ function AddShow({
   );
 }
 
-/** Gross, less GST and the maintenance charge, is the nett; the booking shares the nett; canteen, parking and other income are the theatre's own. */
+/** Gross, less GST and the maintenance charge, is the nett; canteen, parking and other income are added to it. */
 function Working({ view }: { view: TheatreDay }) {
   const f = view.figures;
   if (!f) return <p className="text-sm text-faint">Figures appear once a show is entered.</p>;
-  const d = view.deal;
   const Line = ({ label, note, value, minus, strong }: { label: string; note?: string; value: string; minus?: boolean; strong?: boolean }) => (
     <div className={`flex items-start justify-between gap-4 py-2 ${strong ? "border-t border-line font-semibold text-strong" : "text-body"}`}>
       <span className="text-sm">
@@ -442,23 +441,10 @@ function Working({ view }: { view: TheatreDay }) {
     <div className="rounded-lg border border-line bg-surface px-4 py-1">
       <Line label="Gross" note={`${count(f.audience)} tickets across ${f.shows} show${f.shows === 1 ? "" : "s"}${f.seats ? `, ${Math.round((f.audience / f.seats) * 100)}% of the seats` : ""}`} value={rs(f.gross)} />
       <Line label="GST" note="5% on tickets of ₹105 or less, 18% above and for 3D" value={rs(f.gst)} minus />
-      {f.mc > 0 && <Line label="Maintenance charge" note="Before its 18% GST. The theatre's own, so it isn't shared" value={rs(f.mc)} minus />}
+      {f.mc > 0 && <Line label="Maintenance charge" note="Before its 18% GST" value={rs(f.mc)} minus />}
       <Line label="Nett" value={rs(f.nett)} strong />
-      {d ? (
-        <>
-          <Line label={`Film hire to ${d.distributor}`} note={`${d.text}. ${d.basis}`} value={rs(d.hire)} minus />
-          {d.hireGst > 0 && <Line label={`GST on the film hire, ${d.gstRate}%`} note="Paid to the distributor with the hire" value={rs(d.hireGst)} />}
-          <Line label="The theatre keeps of the nett" value={rs(d.kept)} strong />
-        </>
-      ) : (
-        <Line
-          label="Share rule"
-          note="There's no booking for this movie at this theatre on this day. Add one in Bookings."
-          value="No booking"
-        />
-      )}
       {extras.map(([label, n]) => (
-        <Line key={label} label={`+ ${label}`} note="The theatre's own" value={rs(n)} />
+        <Line key={label} label={`+ ${label}`} value={rs(n)} />
       ))}
       <Line label="Collected in all" note="Tickets with their GST, canteen, parking and other income" value={rs(f.collected)} strong />
     </div>

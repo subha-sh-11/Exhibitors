@@ -1,7 +1,7 @@
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps, NavigatorScreenParams } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { MoneyOut } from "./api";
+import type { CanteenItemRef, CanteenPurchase, MoneyOut } from "./api";
 
 // Bottom tabs: the three main sections.
 export type TabParamList = {
@@ -40,6 +40,10 @@ export type RootStackParamList = {
   CashBook: { theatreId: string; date: string };
   // With an entry, it's corrected or removed instead of a new one added.
   MoneyOut: { theatreId: string; date: string; entry?: MoneyOut };
+  // The canteen book: one day of every item's stock. A purchase or item passed in is changed or removed.
+  Canteen: { theatreId: string; date: string };
+  CanteenPurchase: { theatreId: string; date: string; items: CanteenItemRef[]; purchase?: CanteenPurchase };
+  CanteenItem: { theatreId: string; item?: CanteenItemRef };
   // movieId shows one movie's day; without it, every movie at the theatre.
   DaySummary: { theatreId: string; date: string; movieId?: string };
 };

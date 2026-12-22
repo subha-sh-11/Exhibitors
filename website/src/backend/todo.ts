@@ -1,8 +1,6 @@
 import { todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
-import { round2 } from "@/shared/money";
 import { officeContact } from "./admins";
-import { listDistributors } from "./distributors";
 
 // What's waiting for the admin. The dashboard lists it, so nobody has to go looking.
 
@@ -17,7 +15,6 @@ export type Todo = {
 };
 
 const s = (n: number, one: string, many: string) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const listed = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", "));
 
 async function runTasks(tasks: Task[]): Promise<number> {
@@ -89,41 +86,15 @@ async function runTasks(tasks: Task[]): Promise<number> {
   return waiting;
 }
 
-async function moneyTasks(tasks: Task[]) {
-  const [distributors, [{ n }]] = await Promise.all([
-    listDistributors(),
-    // Film hire counts a booked show as soon as it's sent, so one still to be approved can move it.
-    query<{ n: string }>(
-      `SELECT COUNT(*) AS n FROM exhibitor_shows s
-        WHERE s.status IN ('SUBMITTED', 'SENT_BACK') AND EXISTS (SELECT 1 FROM exhibitor_bookings b WHERE b.movie_id = s.movie_id AND b.theatre_id = s.theatre_id
-          AND s.date >= b.starts_on AND (b.ends_on IS NULL OR s.date <= b.ends_on))`
-    ),
-  ]);
-  const owed = distributors.filter((d) => d.account.balance > 0);
-  if (owed.length) {
-    const total = round2(owed.reduce((n, d) => n + d.account.balance, 0));
-    tasks.push({
-      key: "pay",
-      text:
-        `${money(total)} to pay ${owed.length === 1 ? owed[0].name : `${owed.length} distributors`}` +
-        (Number(n) ? `. ${s(Number(n), "show isn't", "shows aren't")} approved yet, so this can change` : ""),
-      href: owed.length === 1 ? `/admin/distributors/${owed[0].id}` : "/admin/distributors",
-      action: "See what's owed",
-    });
-  }
-}
-
 async function setupSteps(): Promise<Step[]> {
-  const [has] = await query<Record<"theatre" | "movie" | "manager" | "booking", boolean>>(
+  const [has] = await query<Record<"theatre" | "movie" | "manager", boolean>>(
     `SELECT EXISTS (SELECT 1 FROM theatres WHERE removed_at IS NULL) AS theatre, EXISTS (SELECT 1 FROM movies) AS movie,
-            EXISTS (SELECT 1 FROM manager_theatres m JOIN managers r ON r.id = m.manager_id) AS manager,
-            EXISTS (SELECT 1 FROM exhibitor_bookings) AS booking`
+            EXISTS (SELECT 1 FROM manager_theatres m JOIN managers r ON r.id = m.manager_id) AS manager`
   );
   const steps: Step[] = [
     { key: "theatre", done: has.theatre, text: "Add your theatres", href: "/admin/theatres", action: "Add a theatre" },
     { key: "movie", done: has.movie, text: "Add the movie that's playing", href: "/admin/movies", action: "Add a movie" },
     { key: "manager", done: has.manager, text: "Add a manager and give them their theatres", href: "/admin/managers", action: "Add a manager" },
-    { key: "booking", done: has.booking, text: "Book the movie from its distributor", href: "/admin/bookings", action: "Add a booking" },
   ];
   return steps.every((x) => x.done) ? [] : steps;
 }
@@ -132,7 +103,6 @@ export async function officeTodo(): Promise<Todo> {
   const tasks: Task[] = [];
   const steps = await setupSteps();
   const waiting = await runTasks(tasks);
-  await moneyTasks(tasks);
   // A step still to do already says it.
   const open = new Set(steps.filter((x) => !x.done).map((x) => x.key));
   return { tasks: tasks.filter((t) => !(t.key === "no-manager" && open.has("manager"))), steps, waiting };

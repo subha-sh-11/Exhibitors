@@ -76,6 +76,15 @@ export default function TheatreScreen({ navigation, route }: ScreenProps<"Theatr
 
       <CashCard day={data} />
 
+      <Section title={t("Canteen")}>
+        <Row
+          left={<IconTile name="fast-food-outline" />}
+          title={t("Canteen stock")}
+          subtitle={t("Opening, purchases, sales, wastage and closing")}
+          onPress={() => navigation.navigate("Canteen", { theatreId, date })}
+        />
+      </Section>
+
       {sentBack.map((s) => (
         <Banner
           key={`${s.screenId}|${s.slotKey}`}

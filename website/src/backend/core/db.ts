@@ -36,7 +36,7 @@ export async function query<T = Record<string, unknown>>(sql: string, args: unkn
 
 /**
  * Several changes that all happen or none do. The lock lets one run at a time, so what a
- * change checked first, such as that two bookings don't overlap, is still true when it saves.
+ * change checked first, such as that a name isn't taken, is still true when it saves.
  */
 export async function changeMoney<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
   await ensureTables();

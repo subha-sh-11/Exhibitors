@@ -12,7 +12,7 @@ import MovieForm, { STATUS_NAMES } from "@/frontend/movies/MovieForm";
 import MovieReport from "@/frontend/movies/MovieReport";
 import { MoviePrices } from "@/frontend/movies/MovieSections";
 
-/** A movie: its daily report, one row per theatre. A theatre opens to the movie's collections, bookings and prices there. ?date= opens a day. */
+/** A movie: its daily report, one row per theatre. A theatre opens to the movie's collections and prices there. ?date= opens a day. */
 export default function MoviePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { id } = useParams<{ id: string }>();
   const asked = use(searchParams);
@@ -54,7 +54,6 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
               <button onClick={() => setPricing((p) => !p)} aria-expanded={pricing} className={secondary}>
                 {pricing ? "Hide ticket prices" : "Ticket prices"}
               </button>
-              <Link href={`/admin/bookings?movie=${encodeURIComponent(id)}`} className={secondary}>Add booking</Link>
               <button onClick={() => setEditing(true)} className={secondary}>Edit movie</button>
               {summary?.total.shows === 0 && <button onClick={remove} className={danger}>Delete</button>}
             </>

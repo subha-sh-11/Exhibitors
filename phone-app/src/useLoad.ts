@@ -8,7 +8,7 @@ type Loaded<T> = { key?: string; value: T | null; error: string | null };
  * Load data whenever the screen comes into focus, and again when `key` changes
  * (e.g. switching theatre). Supports pull-to-refresh. When another screen has
  * already loaded the same key, that shows straight away while the fresh copy loads.
- * Leave `key` out when a remembered copy mustn't be shown.
+ * Leave `key` out when a remembered copy mustn't be shown. refresh loads again without the spinner.
  */
 export function useLoad<T>(loader: () => Promise<T>, key?: string) {
   const [loaded, setLoaded] = useState<Loaded<T>>(() => ({ key, value: cached<T>(key), error: null }));
@@ -35,6 +35,9 @@ export function useLoad<T>(loader: () => Promise<T>, key?: string) {
     }
   }, []);
 
+  // The same function every time, so a timer can hold it.
+  const refresh = useCallback(() => load(), [load]);
+
   useFocusEffect(
     useCallback(() => {
       const known = cached<T>(key);
@@ -45,5 +48,5 @@ export function useLoad<T>(loader: () => Promise<T>, key?: string) {
 
   // Another day or theatre: never show the last one's figures under the new name.
   const now: Loaded<T> = loaded.key === key ? loaded : { value: cached<T>(key), error: null };
-  return { data: now.value, error: now.error, refreshing, reload: () => load(true) };
+  return { data: now.value, error: now.error, refreshing, reload: () => load(true), refresh };
 }

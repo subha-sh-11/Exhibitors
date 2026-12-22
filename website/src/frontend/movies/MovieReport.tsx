@@ -45,7 +45,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
   ).filter(([, list]) => list.length);
   const day = data.days.find((d) => d.date === data.date) ?? { date: data.date, name: null };
   const dayTitle = day.name ?? dayLabel(data.date);
-  const lead = data.booked ? 3 : 2;
+  const lead = 2;
   const total = sumOf(rows);
   const everyRow = rows.length === data.theatres.length;
 
@@ -100,7 +100,6 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
             <tr className="border-b border-line">
               <th className={`${head} w-12`}>No.</th>
               <th className={`${head} text-left`}>Theatre</th>
-              {data.booked && <th className={`${head} text-left`}>Deal</th>}
               {["Shows", "Gross", "GST", "Nett", "Audience", "Canteen", "Parking", "Other", "Collected"].map((h) => (
                 <th key={h} className={head}>{h}</th>
               ))}
@@ -133,7 +132,6 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
                         {[t.place, t.screens > 1 ? `${t.screens} screens` : null].filter(Boolean).join(" · ")}
                       </span>
                     </td>
-                    {data.booked && <td className="max-w-56 px-3 py-2.5 text-xs text-body">{t.deal ?? "—"}</td>}
                     {DAY.map((k) => (
                       <td key={k} className={`${num} ${k === "collected" ? "font-semibold text-strong" : "text-body"}`}>
                         {shown(k, t[k])}
