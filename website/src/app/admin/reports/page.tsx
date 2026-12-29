@@ -8,7 +8,7 @@ import { downloadFile } from "@/frontend/common/download";
 import { count, indiaDay, rs } from "@/frontend/common/format";
 import { card, CHART, field, Metric, Notice, PageHead, secondary, Segmented, td, tdRight, th, thRight } from "@/frontend/common/ui";
 import { regionsIn, REGIONS, STATES, stateOf, type State } from "@/shared/regions";
-import { isView, OPENS_TO, VIEW_TITLE, VIEWS, type View } from "@/shared/reports";
+import { isView, ONLINE_IN, OPENS_TO, VIEW_TITLE, VIEWS, type View } from "@/shared/reports";
 
 type Asked = { by?: string; from?: string; to?: string; state?: string; region?: string; theatreId?: string; movieId?: string };
 type Filter = "state" | "region" | "theatreId" | "movieId";
@@ -166,12 +166,23 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
 
       {t && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Metric label="Collected" value={rs(t.collected)} hint={`${showDay(from)} to ${showDay(to)}`} />
+          <Metric main label="Collected" value={rs(t.collected)} hint={`${showDay(from)} to ${showDay(to)}`} />
           <Metric label="Tickets sold" value={count(t.sold)} hint={`${count(t.shows)} shows`} />
           <Metric label="Ticket gross" value={rs(t.gross)} swatch={CHART.tickets} hint={`Nett ${rs(t.nett)}`} />
           <Metric label="All GST" value={rs(t.gst)} hint="Tickets, canteen and parking" />
           <Metric label="Cash" value={rs(t.cash)} hint={`${rs(t.online)} paid online`} />
         </div>
+      )}
+
+      {t && t.online > 0 && (
+        <section className={`${card} flex flex-wrap items-baseline gap-x-8 gap-y-2 px-4 py-3 text-sm`}>
+          <h2 className="font-semibold text-strong">Paid online {rs(t.online)}</h2>
+          {ONLINE_IN.map(([title, key]) => (
+            <span key={key} className="text-faint">
+              {title} <b className="tabular-nums text-strong">{rs(t[key])}</b>
+            </span>
+          ))}
+        </section>
       )}
 
       <div className={`${card} overflow-x-auto`}>

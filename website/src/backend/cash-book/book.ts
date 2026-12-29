@@ -2,9 +2,10 @@ import { addDays, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
-import { SUMS, totalsFrom, type Sums } from "@/backend/shows/common";
+import { ONLINE_SUMS, onlineFrom, SUMS, totalsFrom, type OnlineSums, type Sums } from "@/backend/shows/common";
 import { getTheatre, listTheatres } from "@/backend/theatres";
 import { cashOf, kindTitle, type Cash } from "@/shared/cash";
+import { ONLINE, type OnlineBy } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 
 // Each theatre's cash book. It begins with the cash an admin says was already there. A day opens with the cash the day before closed at. What its shows took in
@@ -93,8 +94,8 @@ export async function getCashBook(id: string, asked: { from?: string; to?: strin
   const [start, [began], shows, outs, closed] = await Promise.all([
     cashOn([id], from),
     query<{ amount: string; by: string }>("SELECT cash_start AS amount, cash_start_by AS by FROM theatres WHERE id::text = $1", [id]),
-    query<Sums & { day: string; shows: string; online: string }>(
-      `SELECT s.date::text AS day, COUNT(*) FILTER (WHERE s.reason IS NULL) AS shows, SUM(s.online_total) AS online, ${SUMS}
+    query<Sums & OnlineSums & { day: string; shows: string }>(
+      `SELECT s.date::text AS day, COUNT(*) FILTER (WHERE s.reason IS NULL) AS shows, ${ONLINE_SUMS}, ${SUMS}
          FROM exhibitor_shows s WHERE s.theatre_id = $1 AND s.date >= $2 AND s.date <= $3 GROUP BY 1`,
       [id, from, to]
     ),
@@ -118,7 +119,7 @@ export async function getCashBook(id: string, asked: { from?: string; to?: strin
     const entries = outsOn.get(date) ?? [];
     const cash = cashOf(balance, sums.income, Number(row?.online ?? 0), entries.reduce((n, e) => n + e.amount, 0));
     balance = cash.closing;
-    return { date, shows: Number(row?.shows ?? 0), closed: closedOn.has(date), ...sums, ...cash, entries };
+    return { date, shows: Number(row?.shows ?? 0), closed: closedOn.has(date), ...sums, ...cash, onlineBy: onlineFrom(row), entries };
   });
   const sum = (key: "collected" | "online" | "moneyOut") => round2(days.reduce((n, d) => n + d[key], 0));
   return {
@@ -129,6 +130,8 @@ export async function getCashBook(id: string, asked: { from?: string; to?: strin
     to,
     today,
     total: cashOf(opening, sum("collected"), sum("online"), sum("moneyOut")),
+    /** What was paid online, by where it came in. */
+    onlineBy: Object.fromEntries(ONLINE.map((o) => [o.key, round2(days.reduce((n, d) => n + d.onlineBy[o.key], 0))])) as OnlineBy,
     /** A day with no shows and no money out isn't listed: it closed where it opened. */
     days: days.reverse(),
     /** Money out that was taken off or corrected, newest first, so nothing disappears without a trace. */

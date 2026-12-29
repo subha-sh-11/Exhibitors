@@ -86,6 +86,13 @@ const NAV: { title: string; items: Item[] }[] = [
     title: "Set up",
     items: [
       {
+        href: "/admin/terms",
+        label: "Terms",
+        icon: (
+          <path d="M7 3h7l5 5v13H7V3Zm7 0v5h5M10 13h6m-6 4h6m-6-8h1" />
+        ),
+      },
+      {
         href: "/admin/theatres",
         label: "Theatres",
         icon: (
@@ -130,7 +137,7 @@ function SignOut() {
       }}
       title="Sign out"
       aria-label="Sign out"
-      className="rounded-md p-1.5 text-white/80 hover:bg-white/20 hover:text-white"
+      className="side-button rounded-md p-1.5"
     >
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
@@ -148,18 +155,16 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="flex shrink-0 flex-col text-white/90 md:sticky md:top-0 md:h-screen md:w-60"
-      style={{ backgroundImage: "linear-gradient(180deg,#f97316 0%,#ea580c 55%,#c2410c 100%)" }}
-    >
+      className="side flex shrink-0 flex-col md:sticky md:top-0 md:h-screen md:w-60">
       <div className="flex h-16 items-center gap-3 px-5">
         <span
-          className="grid h-9 w-9 place-items-center rounded-md bg-white text-sm font-bold tracking-tight text-[#ea580c] shadow-sm"
+          className="side-logo grid h-9 w-9 place-items-center rounded-md text-sm font-bold tracking-tight shadow-sm"
         >
           CE
         </span>
         <div className="flex-1 leading-tight">
-          <p className="text-sm font-semibold text-white">Cine Exhibitors</p>
-          <p className="text-[11px] text-white/70">Shows, reports &amp; cash books</p>
+          <p className="side-strong text-sm font-semibold">Cine Exhibitors</p>
+          <p className="side-soft text-[11px]">Shows, reports &amp; cash books</p>
         </div>
         <div className="md:hidden">
           <SignOut />
@@ -169,17 +174,16 @@ export default function Sidebar() {
       <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:flex-1 md:overflow-y-auto md:py-3">
         {NAV.map((group) => (
           <div key={group.title} className="flex gap-1 md:block md:space-y-0.5 md:pb-4">
-            <p className="hidden px-3 pb-1 text-xs font-medium text-white/70 md:block">{group.title}</p>
+            <p className="side-group hidden px-3 pb-1 text-[11px] font-bold uppercase tracking-wider md:block">{group.title}</p>
             {group.items.map((item) => {
-              const active = pathname.startsWith(item.href);
+              // Exact, so Canteen isn't lit on the Shows page (/admin/canteen-parking).
+              const active = pathname === item.href || pathname.startsWith(item.href + "/");
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm transition ${
-                    active ? "bg-white/20 font-semibold text-white shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white"
-                  }`}
+                  className="side-link flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm transition"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -194,7 +198,7 @@ export default function Sidebar() {
                   </svg>
                   {item.label}
                   {item.label === "Shows" && waiting > 0 && (
-                    <span className="ml-auto rounded-full bg-white px-2 text-xs font-semibold leading-5 text-[#c2410c]">
+                    <span className="side-badge ml-auto rounded-full px-2 text-xs font-semibold leading-5">
                       {waiting}
                       <span className="sr-only"> waiting for approval</span>
                     </span>
@@ -206,15 +210,15 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      <div className="hidden space-y-4 border-t border-white/20 p-4 md:block">
+      <div className="side-line hidden space-y-4 border-t p-4 md:block">
         <ThemeControls />
         <div className="flex items-center gap-3">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20 text-xs font-semibold text-white">
+          <span className="side-on grid h-8 w-8 place-items-center rounded-full text-xs font-semibold">
             {(name || email).slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-xs font-medium text-white">{name || email}</p>
-            <p className="truncate text-[11px] text-white/80">Admin</p>
+            <p className="side-strong truncate text-xs font-medium">{name || email}</p>
+            <p className="side-soft truncate text-[11px]">Admin</p>
           </div>
           <SignOut />
         </div>

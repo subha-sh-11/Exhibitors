@@ -7,9 +7,23 @@ import { colors, radius, shadow, space, type } from "../theme";
 
 /**
  * A show that has started and isn't filled in yet: big, with one button, so a manager only has to tap it.
- * `today` and `yesterday` say which day it was in words.
+ * `today` and `yesterday` say which day it was in words. Under a day heading, `noDay` leaves the day off.
  */
-export function FillCard({ show, today, yesterday, showTheatre, onPress }: { show: ShowToFill; today: string; yesterday: string; showTheatre: boolean; onPress: () => void }) {
+export function FillCard({
+  show,
+  today,
+  yesterday,
+  showTheatre,
+  noDay,
+  onPress,
+}: {
+  show: ShowToFill;
+  today: string;
+  yesterday: string;
+  showTheatre: boolean;
+  noDay?: boolean;
+  onPress: () => void;
+}) {
   const t = useT();
   const day = show.date === today ? t("Today") : show.date === yesterday ? t("Yesterday") : shortDay(show.date);
   const late = show.date !== today;
@@ -22,8 +36,9 @@ export function FillCard({ show, today, yesterday, showTheatre, onPress }: { sho
     >
       <View style={{ flex: 1, gap: 3 }}>
         <View style={styles.top}>
-          <Text style={[styles.day, late && { color: colors.danger }]}>{day}</Text>
-          <Text style={type.caption}>· {clock(show.time)}</Text>
+          {noDay ? null : <Text style={[styles.day, late && { color: colors.danger }]}>{day} ·</Text>}
+          <Ionicons name="time-outline" size={14} color={colors.muted} />
+          <Text style={styles.time}>{clock(show.time)}</Text>
         </View>
         <Text style={styles.title} numberOfLines={2}>{show.label}</Text>
         <Text style={type.sub} numberOfLines={1}>{[showTheatre ? show.theatreName : null, show.screenName].filter(Boolean).join(" · ")}</Text>
@@ -59,6 +74,7 @@ const styles = StyleSheet.create({
   late: { borderColor: colors.danger },
   top: { flexDirection: "row", alignItems: "center", gap: space(1) },
   day: { ...type.eyebrow, color: colors.accentText },
+  time: { ...type.strong, fontSize: 14, color: colors.muted },
   title: { ...type.title, fontSize: 18 },
   movie: { flexDirection: "row", alignItems: "center", gap: space(1) },
   button: {

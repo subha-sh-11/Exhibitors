@@ -84,6 +84,8 @@ export const TABLES = `
     updated_at BIGINT NOT NULL,
     updated_by TEXT
   );
+  -- What the theatre charges to park each kind of vehicle. Empty uses the usual rates (shared/lines.ts).
+  ALTER TABLE exhibitor_theatres ADD COLUMN IF NOT EXISTS parking JSONB;
   -- A movie's own ticket prices. theatre_id '' means every theatre.
   CREATE TABLE IF NOT EXISTS exhibitor_movie_prices (
     movie_id   TEXT NOT NULL,
@@ -132,6 +134,12 @@ export const TABLES = `
   UPDATE exhibitor_shows SET ticket_nett = ticket_total - ticket_gst WHERE ticket_nett IS NULL;
   -- How much of all the show collected was paid online, so it never was cash at the theatre.
   ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS online_total NUMERIC(14,2) NOT NULL DEFAULT 0;
+  -- What was parked, with each one's rate. Empty when parking was entered as one total.
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS vehicles JSONB NOT NULL DEFAULT '[]';
+  -- Where that came in: swiping machines, Viben, and Zomato (District). What's left of online_total is other online payments.
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS edc_total NUMERIC(14,2) NOT NULL DEFAULT 0;
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS viben_total NUMERIC(14,2) NOT NULL DEFAULT 0;
+  ALTER TABLE exhibitor_shows ADD COLUMN IF NOT EXISTS zomato_total NUMERIC(14,2) NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS exhibitor_shows_movie ON exhibitor_shows (movie_id, date);
   CREATE INDEX IF NOT EXISTS exhibitor_shows_date ON exhibitor_shows (date);
   -- The manager has said every show of the day is in.
@@ -171,13 +179,19 @@ export const TABLES = `
   );
 
   -- The canteen book: each theatre's canteen stock, item by item. It is kept apart: nothing about shows, the cash
-  -- book or the reports reads these tables, and nothing here reads theirs.
+  -- book or the reports reads these tables. The canteen reads only the tickets sold, for what each person spent.
   -- An item the canteen keeps, with what one sells for. Removing one keeps it, for the days it was on.
   CREATE TABLE IF NOT EXISTS exhibitor_canteen_items (
     id TEXT PRIMARY KEY, theatre_id TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL DEFAULT 'pcs',
     price NUMERIC(14,2) NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), removed_at TIMESTAMPTZ
   );
   CREATE UNIQUE INDEX IF NOT EXISTS exhibitor_canteen_items_name ON exhibitor_canteen_items (theatre_id, lower(name)) WHERE removed_at IS NULL;
+  -- stock, fresh (dumped if it isn't sold that day) or raw (used up by what's made from it). made_from is the raw
+  -- item it's made from, and makes how many one of that makes, such as 8.5 popcorns from a kg of maize.
+  ALTER TABLE exhibitor_canteen_items ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'stock';
+  ALTER TABLE exhibitor_canteen_items ADD COLUMN IF NOT EXISTS made_from TEXT;
+  ALTER TABLE exhibitor_canteen_items ADD COLUMN IF NOT EXISTS makes NUMERIC(10,2);
+  ALTER TABLE exhibitor_canteen_items ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0;
   -- One item on one day. opening is kept only when it isn't the day before's closing, and counted only when the
   -- count wasn't what the stock should be. price is what one sold for that day.
   CREATE TABLE IF NOT EXISTS exhibitor_canteen_stock (
@@ -187,6 +201,12 @@ export const TABLES = `
     saved_by TEXT NOT NULL, saved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (theatre_id, date, item_id)
   );
+  -- received is what came in, for a day with no purchase entered for the item. The rest is how the item was on the
+  -- day it was saved, so changing the item later leaves its old days alone.
+  ALTER TABLE exhibitor_canteen_stock ADD COLUMN IF NOT EXISTS received NUMERIC(12,2) NOT NULL DEFAULT 0;
+  ALTER TABLE exhibitor_canteen_stock ADD COLUMN IF NOT EXISTS fresh BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE exhibitor_canteen_stock ADD COLUMN IF NOT EXISTS made_from TEXT;
+  ALTER TABLE exhibitor_canteen_stock ADD COLUMN IF NOT EXISTS makes NUMERIC(10,2);
   -- What the canteen bought: how many, what was paid for them all, and anything to say about it.
   CREATE TABLE IF NOT EXISTS exhibitor_canteen_purchases (
     id TEXT PRIMARY KEY, theatre_id TEXT NOT NULL, date DATE NOT NULL, item_id TEXT NOT NULL,
@@ -251,4 +271,33 @@ export const TABLES = `
     id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL, ip TEXT DEFAULT '', device TEXT DEFAULT '',
     user_agent TEXT DEFAULT '', location TEXT DEFAULT '', created_at BIGINT NOT NULL
   );
+  -- Sharing with distributors (src/shared/terms.ts and sharing.ts). A rule the office wrote on the Terms page.
+  CREATE TABLE IF NOT EXISTS exhibitor_rules (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, rule JSONB NOT NULL,
+    starts_on DATE NOT NULL, ends_on DATE,
+    created_at BIGINT NOT NULL, created_by TEXT NOT NULL DEFAULT '', updated_at BIGINT NOT NULL, updated_by TEXT NOT NULL DEFAULT ''
+  );
+  -- Who changed which rule or rent. Rows are only ever added.
+  CREATE TABLE IF NOT EXISTS exhibitor_rule_log (
+    id BIGSERIAL PRIMARY KEY, rule_id TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, who TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  -- A screen's rent for one block of shows. distributor_id '' is the rent from any distributor.
+  CREATE TABLE IF NOT EXISTS exhibitor_rents (
+    theatre_id TEXT NOT NULL, screen_id TEXT NOT NULL, distributor_id TEXT NOT NULL DEFAULT '', amount NUMERIC(14,2) NOT NULL,
+    PRIMARY KEY (screen_id, distributor_id)
+  );
+  -- A movie's distributor in a region, or at one theatre (region '') when it differs there.
+  CREATE TABLE IF NOT EXISTS exhibitor_movie_distributors (
+    movie_id TEXT NOT NULL REFERENCES movies (id), region TEXT NOT NULL DEFAULT '', theatre_id TEXT NOT NULL DEFAULT '',
+    distributor_id TEXT NOT NULL REFERENCES exhibitor_distributors (id),
+    PRIMARY KEY (movie_id, region, theatre_id)
+  );
+  -- What the rules ask about a movie and a distributor.
+  ALTER TABLE movies ADD COLUMN IF NOT EXISTS is_rerelease BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE movies ADD COLUMN IF NOT EXISTS is_dubbed BOOLEAN NOT NULL DEFAULT FALSE;
+  -- The day its India-wide collection passed the mark some terms name. Null until it does.
+  ALTER TABLE movies ADD COLUMN IF NOT EXISTS national_from DATE;
+  ALTER TABLE exhibitor_distributors ADD COLUMN IF NOT EXISTS is_national BOOLEAN NOT NULL DEFAULT FALSE;
+  -- One-time setup steps already done here, such as adding the company's theatres (company-theatres.ts).
+  CREATE TABLE IF NOT EXISTS exhibitor_setup (step TEXT PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;

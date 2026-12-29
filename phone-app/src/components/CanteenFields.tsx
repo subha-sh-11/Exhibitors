@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { UNITS } from "../api";
@@ -54,6 +55,11 @@ export const cleanQty = (v: string) => v.replace(/[^\d.]/g, "").match(/^\d{0,7}(
 /** Whole rupees, as the other amounts are typed. */
 export const cleanRupees = (v: string) => v.replace(/\D/g, "").slice(0, 8);
 
+/** What one sells for, which can have paise, such as 7.50. */
+export const cleanPrice = cleanQty;
+
+export const Radio = ({ on }: { on: boolean }) => <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={20} color={on ? colors.accent : colors.lineStrong} />;
+
 export const formStyles = StyleSheet.create({
   actions: { marginHorizontal: space(4), marginTop: space(5), gap: space(2) },
   hint: { ...type.sub, textAlign: "center", lineHeight: 19 },
@@ -66,8 +72,8 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.surface,
+    borderColor: colors.fieldLine,
+    backgroundColor: colors.fieldFill,
     paddingHorizontal: space(3),
     fontFamily: font,
     fontSize: 16,
@@ -80,7 +86,7 @@ const styles = StyleSheet.create({
     paddingVertical: space(2.5),
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderColor: colors.fieldLine,
     backgroundColor: colors.surface,
   },
   chipOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Children, Fragment, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { colors, hairline, radius, shadow, space, type } from "../theme";
+import { blockHead, blockHeadText, colors, hairline, radius, shadow, space, type } from "../theme";
 
 /** A grouped block of rows, like a settings screen. */
 export function Section({
@@ -21,7 +21,11 @@ export function Section({
   const items = Children.toArray(children).filter(Boolean);
   return (
     <View style={[styles.section, style]}>
-      {title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
+      {title ? (
+        <View style={blockHead}>
+          <Text style={blockHeadText}>{title}</Text>
+        </View>
+      ) : null}
       {separated ? (
         <View style={{ gap: space(2.5) }}>
           {items.map((child, i) => (
@@ -147,7 +151,6 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
 
 const styles = StyleSheet.create({
   section: { marginHorizontal: space(4), marginTop: space(5) },
-  sectionTitle: { ...type.title, fontSize: 15, marginBottom: space(2.5) },
   sectionFooter: { ...type.caption, marginTop: space(2), lineHeight: 18 },
   group: {
     backgroundColor: colors.surface,

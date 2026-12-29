@@ -42,7 +42,7 @@ export function StartTime(props: {
           subtitle={summary}
           chevron={false}
           onPress={props.locked ? undefined : props.onOpen}
-          right={props.locked ? undefined : <Text style={[type.strong, { color: colors.accentText }]}>Change</Text>}
+          right={props.locked ? undefined : <Text style={styles.change}>Change</Text>}
         />
       </Section>
     );
@@ -107,14 +107,15 @@ export function StartTime(props: {
 }
 
 const styles = StyleSheet.create({
+  change: { ...type.strong, color: colors.accentText, backgroundColor: colors.accentSoft, paddingHorizontal: space(3.5), paddingVertical: space(1.5), borderRadius: 99, overflow: "hidden" },
   box: { padding: space(3), gap: space(3) },
   reasons: { flexDirection: "row", flexWrap: "wrap", gap: space(1.5) },
   input: {
     height: 46,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.surface,
+    borderColor: colors.fieldLine,
+    backgroundColor: colors.fieldFill,
     paddingHorizontal: space(3),
     fontFamily: font,
     fontSize: 14,

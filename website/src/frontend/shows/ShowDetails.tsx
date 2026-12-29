@@ -5,7 +5,7 @@ import type { OfficeShow } from "@/backend/shows/office";
 import { count, rs } from "@/frontend/common/format";
 import { field, primary, secondary } from "@/frontend/common/ui";
 import { CANTEEN_GST, gstIn, PARKING_GST } from "@/shared/gst";
-import { AMOUNTS, lineAmount } from "@/shared/lines";
+import { AMOUNTS, lineAmount, ONLINE, VEHICLES } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 import { isWaiting } from "./status";
 
@@ -28,9 +28,10 @@ export default function ShowDetails({ show: s, busy, onDecide }: { show: OfficeS
             <Line key={l.item} name={`${l.item} tickets, ${rs(l.price ?? 0)} × ${count(l.qty ?? 0)}`} amount={lineAmount(l.price, l.qty)} />
           ))}
           {!sold.length && <Line name="Tickets" amount={0} />}
-          {AMOUNTS.map((a) => <Line key={a.key} name={a.title} amount={s[a.key]} />)}
+          {AMOUNTS.map((a) => <Line key={a.key} name={a.key === "parking" ? parkingName(s) : a.title} amount={s[a.key]} />)}
           <div className="mt-1 border-t border-line pt-1">
-            <Line name="Paid online" amount={s.online} />
+            {ONLINE.map((o) => (s.onlineBy[o.key] ? <Line key={o.key} name={o.title} amount={s.onlineBy[o.key]} /> : null))}
+            <Line name="Paid online in all" amount={s.online} />
             <Line name="Cash" amount={round2(s.income - s.online)} />
           </div>
           {gst.length > 0 && (
@@ -76,6 +77,10 @@ export default function ShowDetails({ show: s, busy, onDecide }: { show: OfficeS
     </>
   );
 }
+
+/** Parking, with what parked: "Parking, 4 cars, 118 bikes". */
+const parkingName = (s: OfficeShow) =>
+  ["Parking", ...VEHICLES.flatMap((v) => s.vehicles.filter((l) => l.key === v.key).map((l) => `${count(l.qty)} ${v.title.toLowerCase()}`))].join(", ");
 
 const Line = ({ name, amount }: { name: string; amount: number }) => (
   <p className="flex justify-between gap-3 py-0.5 text-body">

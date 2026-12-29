@@ -2,12 +2,14 @@ import { addDays, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
+import { sharesOfMovies } from "@/backend/sharing/store";
 import { salesOf, SHOW, SHOW_FROM, slotId, type ShowRow } from "@/backend/shows/common";
 import { getSetups, listTheatres } from "@/backend/theatres";
 import { CANTEEN_GST, gstIn, PARKING_GST, ticketTax } from "@/shared/gst";
 import { NOTHING_SOLD, type ShowSales } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 import { isRegion, REGIONS, type Region } from "@/shared/regions";
+import type { Share } from "@/shared/sharing";
 
 // The daily report: every theatre's shows on one day, one row each, for the office's Excel sheet.
 
@@ -20,16 +22,12 @@ export type ReportShow = {
   time: string | null;
   movie: string;
   sales: ShowSales;
-  /** The theatre's rent for a week, and this show's part of the day's. 0 when there's none. */
-  rentWeek: number;
-  rentShow: number;
+  /** What the distributor and the theatre each get, by the rules on the Terms page. Null for a show that didn't run. */
+  share: Share | null;
   status: string;
 };
 
 const STATUS = { SUBMITTED: "Waiting for approval", APPROVED: "Approved", SENT_BACK: "Sent back", DID_NOT_RUN: "Didn't run" };
-
-/** One show's part of an amount spread over n of them, to the paisa. The last takes what rounding leaves. */
-const partOf = (whole: number, i: number, n: number) => (i < n - 1 ? round2(whole / n) : round2(whole - round2(whole / n) * (n - 1)));
 
 /** The region asked for, or null for all of them. */
 function readRegion(v: string | null): Region | null {
@@ -55,12 +53,15 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
     .sort((a, b) => REGIONS.indexOf(a.region) - REGIONS.indexOf(b.region));
   const setups = await getSetups(theatres.map((t) => t.id));
   const closedAt = new Set(closed.map((c) => c.id));
+  // A share can depend on the movie's other days, such as the rest of its block of 28 shows.
+  const shared = await sharesOfMovies(entered.filter((r) => !r.reason).map((r) => r.movie_id));
+  const shareOf = new Map(shared.map((s) => [s.row.id, s.share]));
 
   return theatres.flatMap((t) => {
     const shows = entered.filter((r) => r.theatre_id === t.id);
     const nameOf = (screen: string) => (t.screens.length > 1 && screen ? `${t.name}, ${screen}` : t.name);
     const taken = new Set(shows.map((r) => slotId(r.screen_id, r.slot_key)));
-    const place = { region: t.region, date, area: [...new Set([t.centre, t.district].filter(Boolean))].join(", "), rentWeek: t.rentWeek };
+    const place = { region: t.region, date, area: [...new Set([t.centre, t.district].filter(Boolean))].join(", ") };
 
     const sent = shows.map((r) => ({
       ...place,
@@ -70,6 +71,7 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
       time: r.time,
       movie: r.movie_name ?? "",
       sales: salesOf(r),
+      share: shareOf.get(r.id) ?? null,
       status: r.reason ? `Didn't run: ${r.reason}` : STATUS[r.status],
     }));
     const empty: typeof sent = (t.removed ? [] : t.screens).flatMap((s) =>
@@ -83,15 +85,14 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
           time: x.time,
           movie: "",
           sales: { ...NOTHING_SOLD, mc: t.mc },
+          share: null,
           status: closedAt.has(t.id) ? "No show" : "Not entered",
         }))
     );
     const order = new Map(t.screens.map((s, i) => [s.id, i]));
-    const rows = [...sent, ...empty].sort(
+    return [...sent, ...empty].sort(
       (a, b) => (order.get(a.screenId) ?? 99) - (order.get(b.screenId) ?? 99) || (a.time ?? "99").localeCompare(b.time ?? "99")
     );
-    // The theatre's rent for the day is spread over its shows.
-    return rows.map((r, i) => ({ ...r, rentShow: partOf(round2(t.rentWeek / 7), i, rows.length) }));
   });
 }
 

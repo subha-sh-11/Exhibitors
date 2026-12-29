@@ -4,12 +4,13 @@ import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
 import { enterer, reach } from "@/backend/shows/phone";
-import { stockOf } from "@/shared/canteen";
+import { perHead, stockOf } from "@/shared/canteen";
 import { round2 } from "@/shared/money";
-import { canteenPurchases, canteenRows, closingBefore } from "./book";
+import { canteenAudience, canteenPurchases, canteenRows, closingBefore } from "./book";
 import {
   addCanteenItem,
   addCanteenPurchase,
+  addStandardItems,
   canteenFrom,
   editCanteenItem,
   editCanteenPurchase,
@@ -26,9 +27,10 @@ export async function phoneCanteen(user: PhoneUser, theatreId: string, asked: st
   const date = isoDate(asked);
   const today = todayInIndia();
   if (date > today) throw new Problem("That day hasn't come yet.");
-  const [{ items, rows }, purchases, [saved]] = await Promise.all([
+  const [{ items, rows }, purchases, audiences, [saved]] = await Promise.all([
     canteenRows([theatreId], date),
     canteenPurchases([theatreId], date, date),
+    canteenAudience([theatreId], date, date),
     query<{ by: string; at: Date }>(
       "SELECT saved_by AS by, saved_at AS at FROM exhibitor_canteen_stock WHERE theatre_id = $1 AND date = $2 ORDER BY saved_at DESC LIMIT 1",
       [theatreId, date]
@@ -41,7 +43,8 @@ export async function phoneCanteen(user: PhoneUser, theatreId: string, asked: st
     .filter((i) => !i.removed || onDay.has(i.id))
     .map((i) => {
       const r = onDay.get(i.id);
-      const { opening, bought, sold, wasted, expected, counted, closing, difference } = r ?? stockOf(carried.get(i.id) ?? 0, 0, 0, 0, null);
+      const nothing = { opening: carried.get(i.id) ?? 0, bought: 0, sold: 0, used: 0, wasted: 0, counted: null, fresh: false };
+      const { opening, bought, sold, used, wasted, expected, counted, closing, difference } = r ?? stockOf(nothing);
       // Saving uses the item's price now, so a day that can still be saved shows that. An older day keeps its own.
       const price = open || !r ? i.price : r.price;
       return {
@@ -49,15 +52,22 @@ export async function phoneCanteen(user: PhoneUser, theatreId: string, asked: st
         name: i.name,
         unit: i.unit,
         price,
+        kind: i.kind,
+        madeFrom: i.madeFrom,
+        makes: i.makes,
         removed: i.removed,
         /** What the day before closed at. */
         carried: carried.get(i.id) ?? 0,
-        ...{ opening, bought, sold, wasted, expected, counted, closing, difference },
+        ...{ opening, bought, sold, used, wasted, expected, counted, closing, difference },
+        /** What its purchases add up to. When there are any, received can't be typed. */
+        purchased: r?.purchased ?? 0,
         boughtAmount: r?.boughtAmount ?? 0,
         sales: round2(sold * price),
         saved: !!r?.saved,
       };
     });
+  const sales = round2(list.reduce((n, i) => n + i.sales, 0));
+  const audience = audiences.get(`${theatreId}|${date}`) ?? 0;
   return {
     theatre: { id: theatre.id, name: theatre.name },
     date,
@@ -68,7 +78,10 @@ export async function phoneCanteen(user: PhoneUser, theatreId: string, asked: st
     purchases: purchases.map(({ managerId, ...p }) => ({ ...p, canChange: open && (!user.managerId || !!managerId) })),
     totals: {
       bought: round2(purchases.reduce((n, p) => n + p.amount, 0)),
-      sales: round2(list.reduce((n, i) => n + i.sales, 0)),
+      sales,
+      /** Tickets sold that day, and what each person spent here. */
+      audience,
+      perHead: perHead(sales, audience),
     },
   };
 }
@@ -81,6 +94,11 @@ export async function phoneSaveCanteen(user: PhoneUser, theatreId: string, body:
 export async function phoneAddCanteenItem(user: PhoneUser, theatreId: string, body: Record<string, unknown>) {
   await reach(user, theatreId);
   return addCanteenItem(theatreId, body);
+}
+
+export async function phoneStandardItems(user: PhoneUser, theatreId: string) {
+  await reach(user, theatreId);
+  return addStandardItems(theatreId);
 }
 
 export async function phoneEditCanteenItem(user: PhoneUser, theatreId: string, id: string, body: Record<string, unknown>) {

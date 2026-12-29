@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(2),
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderColor: colors.fieldLine,
     backgroundColor: colors.surface,
   },
   // Six minute chips to a row, and the hours a little wider.

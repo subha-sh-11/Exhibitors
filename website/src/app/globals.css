@@ -9,16 +9,24 @@ html {
 
 /* ---------- Light theme (default) ---------- */
 :root {
-  --canvas: #faf6f1; /* warm off-white (was green-grey) */
+  /* a cool, neutral page: blue is the one colour */
+  --canvas: #edf0f5; /* a clear grey, so every white box stands apart from it */
   --surface: #ffffff;
-  --muted: #f8f3ec;
-  --chip: #f2eae0;
-  --line: #ede4d9;
-  --text-strong: #2a211a; /* warm charcoal */
-  --text-body: #4d443c;
-  --text-faint: #8c817a;
-  --sidebar: #2a1409; /* warm espresso brown — pairs with the orange accent */
-  --sidebar-fg: #f2d9c4;
+  --muted: #f4f6fa;
+  --chip: #e6eaf1;
+  --line: #d9dfe8;
+  --text-strong: #1a2230;
+  --text-body: #3d4656;
+  --text-faint: #6f7886;
+
+  /* the one colour: blue, for buttons, links and the page you're on */
+  --brand-50: #eff6ff;
+  --brand-100: #dbeafe;
+  --brand-300: #93c5fd;
+  --brand-400: #60a5fa;
+  --brand-500: #3b82f6;
+  --brand-600: #2563eb;
+  --brand-700: #1d4ed8;
 
   /* chart colours: checked for colour-blind readers, used in this order */
   --chart-tickets: #7c4dd6;
@@ -30,86 +38,48 @@ html {
 /* ---------- Dark theme ---------- */
 [data-theme="dark"] {
   color-scheme: dark; /* date and time boxes draw their icons in white */
-  --canvas: #080706; /* near-black, faint warm tint (was blue-grey) */
-  --surface: #141210;
-  --muted: #1a1714;
-  --chip: #241f1b;
-  --line: #221d19; /* subtle: felt, not seen */
-  --text-strong: #f4f0ec;
-  --text-body: #b3aaa2;
-  --text-faint: #6d655e;
-  --sidebar: #1a0c05; /* deep warm brown for dark mode */
-  --sidebar-fg: #f0d5bf;
+  --canvas: #0a0c10;
+  --surface: #12151b;
+  --muted: #171b22;
+  --chip: #1f242d;
+  --line: #222832; /* subtle: felt, not seen */
+  --text-strong: #eef1f5;
+  --text-body: #aeb6c2;
+  --text-faint: #6b7380;
 
   --chart-tickets: #a06be8;
   --chart-canteen: #e76624;
   --chart-parking: #338ced;
   --chart-other: #00a888;
 
-  /* accent tints adapt to any accent hue */
+  /* the blue's tints, for a dark page */
   --brand-50: color-mix(in srgb, var(--brand-500) 15%, transparent);
   --brand-100: color-mix(in srgb, var(--brand-500) 24%, transparent);
   --brand-300: color-mix(in srgb, var(--brand-500) 55%, #000);
   --brand-700: color-mix(in srgb, var(--brand-400) 92%, #fff);
 }
 
-/* ---------- Accent presets ---------- */
-/* Default accent — warm cinematic ORANGE (the brand colour). */
-:root,
-:root,
-[data-accent="amber"] {
-  --brand-50: #fff3e9;
-  --brand-100: #ffe0c7;
-  --brand-300: #fdba74;
-  --brand-400: #fb923c;
-  --brand-500: #f97316;
-  --brand-600: #ea580c;
-  --brand-700: #c2410c;
+/* ---------- The side menu ---------- */
+/* A quiet white menu, with blue only on the page you're on. */
+.side {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  color: var(--text-body);
 }
-[data-accent="indigo"] {
-  --brand-50: #eef2ff;
-  --brand-100: #e0e7ff;
-  --brand-300: #a5b4fc;
-  --brand-400: #818cf8;
-  --brand-500: #6366f1;
-  --brand-600: #4f46e5;
-  --brand-700: #4338ca;
-}
-[data-accent="emerald"] {
-  --brand-50: #ecfdf5;
-  --brand-100: #d1fae5;
-  --brand-300: #6ee7b7;
-  --brand-400: #34d399;
-  --brand-500: #10b981;
-  --brand-600: #059669;
-  --brand-700: #047857;
-}
-[data-accent="ocean"] {
-  --brand-50: #eff6ff;
-  --brand-100: #dbeafe;
-  --brand-300: #93c5fd;
-  --brand-400: #60a5fa;
-  --brand-500: #3b82f6;
-  --brand-600: #2563eb;
-  --brand-700: #1d4ed8;
-}
-[data-accent="rose"] {
-  --brand-50: #fff1f2;
-  --brand-100: #ffe4e6;
-  --brand-300: #fda4af;
-  --brand-400: #fb7185;
-  --brand-500: #f43f5e;
-  --brand-600: #e11d48;
-  --brand-700: #be123c;
-}
-
-/* re-apply dark tint overrides after accent presets (cascade order) */
-[data-theme="dark"][data-accent] {
-  --brand-50: color-mix(in srgb, var(--brand-500) 15%, transparent);
-  --brand-100: color-mix(in srgb, var(--brand-500) 24%, transparent);
-  --brand-300: color-mix(in srgb, var(--brand-500) 55%, #000);
-  --brand-700: color-mix(in srgb, var(--brand-400) 92%, #fff);
-}
+.side-link { color: var(--text-body); }
+.side-link:hover { background: var(--muted); color: var(--text-strong); }
+.side-link[aria-current="page"] { background: var(--brand-600); color: #fff; font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.side-link[aria-current="page"] .side-badge { background: #fff; color: var(--brand-700); }
+.side-strong { color: var(--text-strong); }
+.side-soft { color: var(--text-faint); }
+.side-group { color: var(--brand-700); }
+.side-badge { background: var(--brand-600); color: #fff; }
+.side-logo { background: var(--brand-600); color: #fff; }
+.side-line { border-color: var(--line); }
+.side-well { background: var(--chip); }
+.side-on { background: var(--brand-50); color: var(--brand-700); }
+.side-button { color: var(--text-faint); }
+.side-button:hover { background: var(--muted); color: var(--text-strong); }
 
 body {
   /* soft tinted backdrop instead of flat white */

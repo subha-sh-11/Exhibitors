@@ -1,11 +1,13 @@
 import ExcelJS from "exceljs";
+import { INDIAN_MONEY } from "@/shared/indian-numbers";
 import { MONEY_OUT } from "@/shared/cash";
+import { ONLINE } from "@/shared/lines";
 import type { CashBook, CashDay } from "./book";
 
 // A theatre's cash book as an Excel file: the book itself, line by line, then a row for each day.
 // The sums are formulas, so a corrected number carries through.
 
-const MONEY = '#,##0.00;[Red]-#,##0.00;"-"';
+const MONEY = INDIAN_MONEY;
 const DATE = "ddd dd-mm-yyyy";
 const FILL = { head: "FFB4C6E7", opening: "FFF2F2F2", closing: "FFFFF2CC" };
 const EDGE = { style: "thin", color: { argb: "FFBFBFBF" } } as const;
@@ -54,7 +56,7 @@ function bookSheet(sheet: ExcelJS.Worksheet, book: CashBook, days: CashDay[]) {
     if (d.canteenTotal) line(d.date, "Canteen", "", { in: d.canteenTotal });
     if (d.parkingTotal) line(d.date, "Parking", "", { in: d.parkingTotal });
     if (d.otherTotal) line(d.date, "Other income", "", { in: d.otherTotal });
-    if (d.online) line(d.date, "Less paid online", "Not cash, so taken off", { in: -d.online });
+    for (const o of ONLINE) if (d.onlineBy[o.key]) line(d.date, `Less ${o.title}`, "Not cash, so taken off", { in: -d.onlineBy[o.key] });
     for (const e of d.entries) line(d.date, e.title, e.note, { out: e.amount }, e.enteredBy);
     put(sheet.getRow(row), [at(d.date), "Closing cash", null, null, null, { formula: `F${row - 1}`, result: d.closing }, null], { bold: true, fill: FILL.closing });
     row++;
@@ -64,10 +66,15 @@ function bookSheet(sheet: ExcelJS.Worksheet, book: CashBook, days: CashDay[]) {
 
 /** One row a day, with a column for each kind of money out, and their total. */
 function daySheet(sheet: ExcelJS.Worksheet, book: CashBook, days: CashDay[]) {
-  const heads = ["Date", "Shows", "Opening cash", "Tickets", "Canteen", "Parking", "Other income", "Total collected", "Paid online", "Cash in", ...MONEY_OUT.map((k) => k.title), "Total money out", "Closing cash"];
+  const heads = ["Date", "Shows", "Opening cash", "Tickets", "Canteen", "Parking", "Other income", "Total collected", ...ONLINE.map((o) => o.title), "Paid online", "Cash in", ...MONEY_OUT.map((k) => k.title), "Total money out", "Closing cash"];
   heading(sheet, book, heads, [17, 8, ...heads.slice(2).map(() => 15)]);
   const letter = (n: number) => sheet.getColumn(n).letter;
-  const [kinds, out, closing] = [11, 11 + MONEY_OUT.length, 12 + MONEY_OUT.length];
+  const by = 9; // the first of the ways it was paid online, then their total and the cash in
+  const online = by + ONLINE.length;
+  const cashIn = online + 1;
+  const kinds = cashIn + 1;
+  const out = kinds + MONEY_OUT.length;
+  const closing = out + 1;
   days.forEach((d, i) => {
     const r = i + 3;
     const spent = MONEY_OUT.map((k) => d.entries.filter((e) => e.kind === k.key).reduce((n, e) => n + e.amount, 0));
@@ -80,11 +87,12 @@ function daySheet(sheet: ExcelJS.Worksheet, book: CashBook, days: CashDay[]) {
       d.parkingTotal,
       d.otherTotal,
       { formula: `SUM(D${r}:G${r})`, result: d.collected },
-      d.online,
-      { formula: `H${r}-I${r}`, result: d.cashIn },
+      ...ONLINE.map((o) => d.onlineBy[o.key]),
+      { formula: `SUM(${letter(by)}${r}:${letter(online - 1)}${r})`, result: d.online },
+      { formula: `H${r}-${letter(online)}${r}`, result: d.cashIn },
       ...spent,
       { formula: `SUM(${letter(kinds)}${r}:${letter(out - 1)}${r})`, result: d.moneyOut },
-      { formula: `C${r}+J${r}-${letter(out)}${r}`, result: d.closing },
+      { formula: `C${r}+${letter(cashIn)}${r}-${letter(out)}${r}`, result: d.closing },
     ]);
     sheet.getRow(r).getCell(2).numFmt = "0";
   });
@@ -104,8 +112,9 @@ function daySheet(sheet: ExcelJS.Worksheet, book: CashBook, days: CashDay[]) {
       total(6, sum((d) => d.parkingTotal)),
       total(7, sum((d) => d.otherTotal)),
       total(8, book.total.collected),
-      total(9, book.total.online),
-      total(10, book.total.cashIn),
+      ...ONLINE.map((o, i) => total(by + i, book.onlineBy[o.key])),
+      total(online, book.total.online),
+      total(cashIn, book.total.cashIn),
       ...MONEY_OUT.map((k, i) => total(kinds + i, sum((d) => d.entries.reduce((n, e) => n + (e.kind === k.key ? e.amount : 0), 0)))),
       total(out, book.total.moneyOut),
       { formula: `${letter(closing)}${last}`, result: book.total.closing },

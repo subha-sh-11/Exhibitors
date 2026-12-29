@@ -10,7 +10,7 @@ import { dayLabel } from "@/frontend/common/format";
 import { card, danger, Notice, PageHead, secondary } from "@/frontend/common/ui";
 import MovieForm, { STATUS_NAMES } from "@/frontend/movies/MovieForm";
 import MovieReport from "@/frontend/movies/MovieReport";
-import { MoviePrices } from "@/frontend/movies/MovieSections";
+import { MoviePrices, MovieSharing } from "@/frontend/movies/MovieSections";
 
 /** A movie: its daily report, one row per theatre. A theatre opens to the movie's collections and prices there. ?date= opens a day. */
 export default function MoviePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
@@ -19,6 +19,7 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pricing, setPricing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [problem, setProblem] = useState("");
   const [date, setDate] = useState<string | null>(asked.date ?? null);
   const { data, error, setData } = useApi<{ movie: MovieInfo }>(`/api/movies/${id}`);
@@ -54,6 +55,9 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
               <button onClick={() => setPricing((p) => !p)} aria-expanded={pricing} className={secondary}>
                 {pricing ? "Hide ticket prices" : "Ticket prices"}
               </button>
+              <button onClick={() => setSharing((s) => !s)} aria-expanded={sharing} className={secondary}>
+                {sharing ? "Hide distributors" : "Distributors and sharing"}
+              </button>
               <button onClick={() => setEditing(true)} className={secondary}>Edit movie</button>
               {summary?.total.shows === 0 && <button onClick={remove} className={danger}>Delete</button>}
             </>
@@ -80,6 +84,11 @@ export default function MoviePage({ searchParams }: { searchParams: Promise<{ da
       {pricing && (
         <div className={`${card} p-5`}>
           <MoviePrices movie={movie} theatreId="" title="Ticket prices at every theatre" />
+        </div>
+      )}
+      {sharing && (
+        <div className={`${card} p-5`}>
+          <MovieSharing movie={movie} onMovie={(m) => setData({ movie: m })} />
         </div>
       )}
 

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { count, rs } from "@/frontend/common/format";
 import { danger, field, primary, secondary } from "@/frontend/common/ui";
-import { AMOUNTS, lineAmount, showTotals, ticketsSold, type ShowSales } from "@/shared/lines";
+import { AMOUNTS, lineAmount, ONLINE, parkingOf, ratesFor, showTotals, ticketsSold, VEHICLES, type OnlineBy, type OnlineKey, type ParkingRates, type ShowSales, type VehicleKey } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 
 // What one show sold, typed in by the admin the way a manager sends it from the phone. Only here
@@ -12,6 +12,8 @@ import { round2 } from "@/shared/money";
 type Row = { name: string; price: string; sold: string; added: boolean };
 type Amounts = Record<(typeof AMOUNTS)[number]["key"], string>;
 
+const TOTALS = AMOUNTS.filter((a) => a.key !== "parking");
+
 const text = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 const value = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -19,6 +21,7 @@ const digits = (s: string) => s.replace(/\D/g, "");
 export default function ShowEntryForm({
   initial,
   seats,
+  rates: usualRates,
   busy,
   entered,
   onSave,
@@ -28,6 +31,8 @@ export default function ShowEntryForm({
 }: {
   initial: ShowSales;
   seats: number;
+  /** What parking costs at this theatre. */
+  rates: ParkingRates;
   busy: boolean;
   /** Already sent, so it can be cleared. */
   entered: boolean;
@@ -42,15 +47,28 @@ export default function ShowEntryForm({
     parking: entered ? text(initial.parking) : "",
     other: entered ? text(initial.other) : "",
   }));
-  const [online, setOnline] = useState(entered ? text(initial.online) : "");
+  const rates = ratesFor(usualRates, initial.vehicles);
+  const [parked, setParked] = useState(
+    () => Object.fromEntries(VEHICLES.map((v) => [v.key, text(initial.vehicles.find((l) => l.key === v.key)?.qty)])) as Record<VehicleKey, string>
+  );
+  const vehicles = VEHICLES.flatMap((v) => (Number(parked[v.key]) ? [{ key: v.key, rate: rates[v.key], qty: Number(parked[v.key]) }] : []));
+  // A show from before vehicles were counted keeps its one total until some are typed.
+  const counted = VEHICLES.some((v) => parked[v.key] !== "");
+  const parking = counted ? parkingOf(vehicles) : initial.vehicles.length ? 0 : Number(amounts.parking);
+  const [online, setOnline] = useState(
+    () => Object.fromEntries(ONLINE.map((o) => [o.key, entered && initial.onlineBy[o.key] ? text(initial.onlineBy[o.key]) : ""])) as Record<OnlineKey, string>
+  );
+  const onlineBy = Object.fromEntries(ONLINE.map((o) => [o.key, Number(online[o.key])])) as OnlineBy;
   const [is3d, setIs3d] = useState(initial.is3d);
   const [notRun, setNotRun] = useState<string | null>(null);
   const sales: ShowSales = {
     tickets: rows.map((r) => ({ item: r.name.trim(), price: value(r.price), qty: value(r.sold) })),
     canteen: Number(amounts.canteen),
-    parking: Number(amounts.parking),
+    parking,
+    vehicles,
     other: Number(amounts.other),
-    online: Number(online),
+    online: ONLINE.reduce((n, o) => n + onlineBy[o.key], 0),
+    onlineBy,
     is3d,
     mc: initial.mc,
   };
@@ -117,19 +135,41 @@ export default function ShowEntryForm({
             <input type="checkbox" checked={is3d} onChange={(e) => setIs3d(e.target.checked)} className="h-4 w-4 accent-brand-600" />
             3D show <span className="text-xs text-faint">GST is 18% on all its tickets</span>
           </label>
-          <div className="grid grid-cols-3 gap-3">
-            {AMOUNTS.map((a) => (
+          <fieldset>
+            <legend className="mb-1.5 text-xs font-semibold text-strong">
+              Parking <span className="tabular-nums">{rs(parking)}</span>
+              {!counted && parking > 0 && <span className="font-normal text-faint"> Entered as one total. Type the vehicles to replace it.</span>}
+            </legend>
+            <div className="grid grid-cols-4 gap-3">
+              {VEHICLES.map((v) => (
+                <label key={v.key} className="block">
+                  <span className="mb-1 block text-xs font-medium text-body">{v.title} × {rs(rates[v.key])}</span>
+                  <input inputMode="numeric" value={parked[v.key]} placeholder="0" onChange={(e) => setParked((x) => ({ ...x, [v.key]: digits(e.target.value) }))} className={small} />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3">
+            {TOTALS.map((a) => (
               <label key={a.key} className="block">
                 <span className="mb-1 block text-xs font-semibold text-strong">{a.title} (₹)</span>
                 <input inputMode="numeric" value={amounts[a.key]} placeholder="0" onChange={(e) => setAmounts((x) => ({ ...x, [a.key]: digits(e.target.value) }))} className={small} />
               </label>
             ))}
           </div>
-          <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-xs font-semibold text-strong">Paid online (₹)</span>
-            <input inputMode="numeric" value={online} placeholder="0" onChange={(e) => setOnline(digits(e.target.value))} className={`${small} !w-32`} />
-            <span className="text-xs text-faint">Of everything above, what came by UPI, card or a booking app.</span>
-          </label>
+          <fieldset>
+            <legend className="mb-1.5 text-xs font-semibold text-strong">
+              Paid online <span className="font-normal text-faint">Of everything above, what didn&apos;t come as cash.</span>
+            </legend>
+            <div className="grid grid-cols-2 gap-3">
+              {ONLINE.map((o) => (
+                <label key={o.key} className="block">
+                  <span className="mb-1 block text-xs font-medium text-body">{o.title} (₹)</span>
+                  <input inputMode="numeric" value={online[o.key]} placeholder="0" onChange={(e) => setOnline((x) => ({ ...x, [o.key]: digits(e.target.value) }))} className={small} />
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-3 text-sm text-faint">
             <span>
               <b className={`tabular-nums ${seats && audience > seats ? "text-rose-600" : "text-strong"}`}>{count(audience)}</b>

@@ -11,6 +11,7 @@ import { messageOf, useApi } from "@/frontend/common/api";
 import { downloadFile } from "@/frontend/common/download";
 import { dayLabel, rs, shortDay } from "@/frontend/common/format";
 import { card, field, Metric, Notice, PageHead, primary, secondary } from "@/frontend/common/ui";
+import { ONLINE } from "@/shared/lines";
 
 /** One theatre's cash book: each day's money in on one side and money out on the other. */
 export default function CashBookPage() {
@@ -85,9 +86,19 @@ export default function CashBookPage() {
         <Metric label="Opening cash" value={rs(total.opening)} hint={`Start of ${shortDay(from)}`} />
         <Metric label="Cash in" value={rs(total.cashIn)} hint="From the shows" />
         <Metric label="Money out" value={rs(total.moneyOut)} />
-        <Metric label={to === today ? "Cash now" : "Closing cash"} value={rs(total.closing)} hint={to === today ? "Should be at the theatre" : `End of ${shortDay(to)}`} />
+        <Metric main label={to === today ? "Cash now" : "Closing cash"} value={rs(total.closing)} hint={to === today ? "Should be at the theatre" : `End of ${shortDay(to)}`} />
         <Metric label="Paid online" value={rs(total.online)} hint="Not in the cash" />
       </div>
+      {total.online > 0 && (
+        <section className={`${card} flex flex-wrap items-baseline gap-x-8 gap-y-2 px-4 py-3 text-sm`}>
+          <h2 className="font-semibold text-strong">Paid online by</h2>
+          {ONLINE.map((o) => (
+            <span key={o.key} className="text-faint">
+              {o.title} <b className="tabular-nums text-strong">{rs(data.onlineBy[o.key])}</b>
+            </span>
+          ))}
+        </section>
+      )}
       {total.closing < 0 && <Notice tone="warn">More cash went out than came in. Check for a show that hasn&apos;t been entered, or a wrong amount.</Notice>}
 
       {days.length ? (

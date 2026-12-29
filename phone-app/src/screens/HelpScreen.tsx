@@ -11,7 +11,7 @@ type Topic = [string, string];
 const ENTERING: Topic[] = [
   [
     "After every show",
-    "Each show is at the top of Today under Fill these shows as soon as it starts, with any you missed in the last week. Tap Fill now. If the movie is wrong, tap Change the movie at the bottom. Type how many tickets sold in each seat class. Then type one total for the canteen, one for parking, and one for any other income, in whole rupees. Under Paid online, type how much of all that came by UPI, card or a booking app. The app adds it all up. Send it as soon as the show ends.",
+    "Each show is at the top of Today under Fill these shows as soon as it starts, with any you missed in the last week. Tap Fill now. If the movie is wrong, tap Change the movie at the bottom. Type how many tickets sold in each seat class. Under Parking, type how many cars, autos, bikes and cycles were parked: the amount works itself out. Then type one total for the canteen and one for any other income, in whole rupees. Under Paid online, type how much of all that came by the swiping machine (EDC), Viben, Zomato (District) and any other online way. The app adds it all up. Send it as soon as the show ends.",
   ],
 ];
 
@@ -59,7 +59,7 @@ const BOTH: Topic[] = [
   ],
   [
     "The canteen",
-    "Open the theatre and tap Canteen stock. When the canteen buys something, tap Add a purchase: what it was, how many, what you paid, and the shop or bill. At the end of the day type what was sold and wasted for each item, and tap Save canteen. The morning's stock comes from yesterday's closing, and the closing works itself out. Count what's left, and type it in Closing only if it's different. The canteen book is kept apart from the shows and the cash book. You can go back seven days.",
+    "Open the theatre and tap Canteen stock. There are three steps. 1, Received: type what came in. 2, Sold: type how many of each were sold. 3, Left: count and check. What's left works itself out, so change a number only if your count is different, then tap Save canteen. Puffs and other fresh food that didn't sell count as dumped. Maize, Coke boxes and other raw material go down by themselves as you sell. For something wasted, tap the item's name on step 3. If there's a bill to keep, tap Add a purchase on step 1. The canteen book is kept apart from the shows and the cash book. You can go back seven days.",
   ],
   ["New movies", "A new movie shows under Coming up. You can select it for a show from the day it opens."],
 ];

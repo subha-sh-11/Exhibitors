@@ -100,3 +100,6 @@ export function weekdayDay(day: string): string {
 export function count(n: number): string {
   return inr(n).replace("₹", "");
 }
+
+/** Rupees being typed, kept as digits, shown with Indian commas: "125000" → "1,25,000". */
+export const typedRupees = (digits: string) => (digits ? count(Number(digits)) : "");

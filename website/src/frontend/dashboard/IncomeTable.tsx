@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { SummaryRow } from "@/backend/shows/office";
 import { count, rs } from "@/frontend/common/format";
-import { CHART, card, td, tdRight, th, thRight } from "@/frontend/common/ui";
+import { CHART, card, cardHead, td, tdRight, th, thRight } from "@/frontend/common/ui";
 
 /** What each movie, theatre or day collected, with a bar to compare them. */
 export default function IncomeTable({
@@ -24,7 +24,7 @@ export default function IncomeTable({
   const most = Math.max(1, ...rows.map((r) => r.income));
   return (
     <section className={`${card} overflow-hidden`}>
-      <h3 className="border-b border-line px-4 py-3 text-sm font-semibold text-strong">{title}</h3>
+      <h3 className={cardHead}>{title}</h3>
       {rows.length === 0 ? (
         <p className="px-4 py-6 text-sm text-faint">{empty}</p>
       ) : (

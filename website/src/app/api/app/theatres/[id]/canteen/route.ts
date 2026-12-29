@@ -8,6 +8,6 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = (req: Request, { params }: Ctx) =>
   answer(async () => phoneCanteen(await phoneUser(req), (await params).id, new URL(req.url).searchParams.get("date") ?? ""));
 
-// The day's stock: { date, items: [{ itemId, opening, sold, wasted, closing }] }
+// The day's stock: { date, items: [{ itemId, opening, received, sold, wasted, closing }] }
 export const PUT = (req: Request, { params }: Ctx) =>
   answer(async () => phoneSaveCanteen(await phoneUser(req), (await params).id, await readBody(req)));

@@ -2,6 +2,7 @@ import { addDays, todayInIndia } from "@/backend/core/days";
 import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
+import { ONLINE_SUMS, onlineFrom, type OnlineSums } from "@/backend/shows/common";
 import { listMovies } from "@/backend/movies";
 import { listTheatres } from "@/backend/theatres";
 import { CANTEEN_GST, PARKING_GST } from "@/shared/gst";
@@ -34,6 +35,11 @@ export type Totals = {
   gst: number;
   collected: number;
   online: number;
+  /** Where that came in. The four add up to it. */
+  onlineEdc: number;
+  onlineViben: number;
+  onlineZomato: number;
+  onlineOther: number;
   /** Collected less what was paid online. */
   cash: number;
 };
@@ -79,7 +85,7 @@ export function readAsk(q: URLSearchParams): Ask {
 export const readView = (v: string | null): View => (v === null || v === "" ? "state" : isView(v) ? v : "state");
 
 type PieceRow = Record<
-  "theatre_id" | "movie_id" | "shows" | "waiting" | "sold" | "gross" | "ticket_gst" | "nett" | "canteen" | "canteen_gst" | "parking" | "parking_gst" | "other" | "online",
+  "theatre_id" | "movie_id" | "shows" | "waiting" | "sold" | "gross" | "ticket_gst" | "nett" | "canteen" | "canteen_gst" | "parking" | "parking_gst" | "other" | keyof OnlineSums,
   string
 >;
 
@@ -93,7 +99,7 @@ async function loadPieces(ask: Ask) {
               SUM(s.ticket_total) AS gross, SUM(s.ticket_gst) AS ticket_gst, SUM(s.ticket_nett) AS nett,
               SUM(s.canteen_total) AS canteen, SUM(ROUND(s.canteen_total * ${CANTEEN_GST} / ${100 + CANTEEN_GST}, 2)) AS canteen_gst,
               SUM(s.parking_total) AS parking, SUM(ROUND(s.parking_total * ${PARKING_GST} / ${100 + PARKING_GST}, 2)) AS parking_gst,
-              SUM(s.other_total) AS other, SUM(s.online_total) AS online
+              SUM(s.other_total) AS other, ${ONLINE_SUMS}
          FROM exhibitor_shows s
          -- Tickets sold on the show.
          CROSS JOIN LATERAL (SELECT COALESCE(SUM(NULLIF(l ->> 'qty', '')::numeric), 0) AS n FROM jsonb_array_elements(s.tickets) l) a
@@ -110,6 +116,7 @@ async function loadPieces(ask: Ask) {
     const t = theatreOf.get(r.theatre_id);
     const m = movieOf.get(r.movie_id);
     const n = (k: keyof PieceRow) => round2(Number(r[k] ?? 0));
+    const by = onlineFrom(r);
     return {
       theatreId: r.theatre_id,
       movieId: r.movie_id,
@@ -131,6 +138,10 @@ async function loadPieces(ask: Ask) {
       parkingGst: n("parking_gst"),
       other: n("other"),
       online: n("online"),
+      onlineEdc: by.edc,
+      onlineViben: by.viben,
+      onlineZomato: by.zomato,
+      onlineOther: by.other,
     };
   });
   return { pieces, theatres, movies };
@@ -157,6 +168,10 @@ function add(list: Piece[]): Totals {
     parkingGst: sum("parkingGst"),
     other: sum("other"),
     online: sum("online"),
+    onlineEdc: sum("onlineEdc"),
+    onlineViben: sum("onlineViben"),
+    onlineZomato: sum("onlineZomato"),
+    onlineOther: sum("onlineOther"),
   };
   const collected = round2(t.gross + t.canteen + t.parking + t.other);
   return { ...t, gst: round2(t.ticketGst + t.canteenGst + t.parkingGst), collected, cash: round2(collected - t.online) };

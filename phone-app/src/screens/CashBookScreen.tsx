@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { api } from "../api";
+import { api, ONLINE } from "../api";
 import { Banner, CashLine, IconTile, Total } from "../components/bits";
 import { DaySwitch } from "../components/DaySwitch";
 import { Screen } from "../components/Screen";
@@ -50,7 +50,7 @@ export default function CashBookScreen({ navigation, route }: ScreenProps<"CashB
         <Total>
           <CashLine label={t("Opening cash")} value={inr(cash.opening)} />
           {cameIn.map(([label, value]) => (value ? <CashLine key={label} label={t(label)} value={inr(value)} /> : null))}
-          {cash.online ? <CashLine label={t("Less paid online")} value={inr(-cash.online)} /> : null}
+          {ONLINE.map((o) => (data.onlineBy[o.key] ? <CashLine key={o.key} label={`${t("Less")} ${t(o.title)}`} value={inr(-data.onlineBy[o.key])} /> : null))}
         </Total>
       </Section>
 

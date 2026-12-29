@@ -4,7 +4,7 @@ import { pool } from "@/backend/core/pool";
 import { Problem } from "@/backend/core/problem";
 import { readCentresList, saveImported, warningsOf, type ImportResult } from "@/backend/theatre-import";
 import { USUAL_MC } from "@/shared/gst";
-import { EMPTY_LIST, MAX_LINES, readPriceList, STARTER_LIST, startingTickets, type PriceList } from "@/shared/lines";
+import { EMPTY_LIST, MAX_LINES, readParkingRates, readPriceList, STARTER_LIST, startingTickets, USUAL_PARKING, type ParkingRates, type PriceList } from "@/shared/lines";
 import { isRegion, type Region } from "@/shared/regions";
 import { DEFAULT_TIMINGS, type Timing } from "@/shared/timings";
 
@@ -179,7 +179,8 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
   const sent = Array.isArray(body.screens) ? (body.screens as Record<string, unknown>[]) : [];
   if (!sent.length) throw new Problem("Add at least one screen.");
   if (sent.length > MAX_SCREENS) throw new Problem(`At most ${MAX_SCREENS} screens.`);
-  const type = body.type === "multiplex" || sent.length > 1 ? "multiplex" : "single";
+  // As the admin chose: some single screen theatres have two or three halls. Unsaid, more than one screen is a multiplex.
+  const type = body.type === "multiplex" || body.type === "single" ? body.type : sent.length > 1 ? "multiplex" : "single";
   const screens = sent.map((s, i) => {
     const seats = s?.seats === "" || s?.seats == null ? 0 : Number(s.seats);
     if (!Number.isInteger(seats) || seats < 0 || seats > 10000) {
@@ -294,19 +295,19 @@ export async function importCentresList(
 
 // ---- A theatre's usual ticket prices and timings ----
 
-export type Setup = { prices: PriceList; timings: Timing[]; savedAt: number | null };
+export type Setup = { prices: PriceList; parking: ParkingRates; timings: Timing[]; savedAt: number | null };
 
-// Lists saved when canteen and parking had prices too still hold them. Only the tickets are read.
+// Lists saved when canteen and parking had prices too still hold them. Only the tickets are read; parking has its own column.
 const listOf = (saved: Partial<PriceList> | null): PriceList => ({ tickets: saved?.tickets ?? [] });
 
 /** Each theatre's prices and timings, by its id. One never set up starts from the starter list. */
 export async function getSetups(theatreIds: string[]): Promise<Map<string, Setup>> {
-  const rows = await query<{ id: string; prices: PriceList; timings: Timing[]; updated_at: string }>(
-    "SELECT theatre_id AS id, prices, timings, updated_at FROM exhibitor_theatres WHERE theatre_id = ANY($1)",
+  const rows = await query<{ id: string; prices: PriceList; parking: ParkingRates | null; timings: Timing[]; updated_at: string }>(
+    "SELECT theatre_id AS id, prices, parking, timings, updated_at FROM exhibitor_theatres WHERE theatre_id = ANY($1)",
     [theatreIds]
   );
-  const saved = new Map(rows.map((r) => [r.id, { prices: listOf(r.prices), timings: r.timings, savedAt: Number(r.updated_at) }]));
-  return new Map(theatreIds.map((id) => [id, saved.get(id) ?? { prices: STARTER_LIST, timings: DEFAULT_TIMINGS, savedAt: null }]));
+  const saved = new Map(rows.map((r) => [r.id, { prices: listOf(r.prices), parking: { ...USUAL_PARKING, ...r.parking }, timings: r.timings, savedAt: Number(r.updated_at) }]));
+  return new Map(theatreIds.map((id) => [id, saved.get(id) ?? { prices: STARTER_LIST, parking: USUAL_PARKING, timings: DEFAULT_TIMINGS, savedAt: null }]));
 }
 export const getSetup = async (theatreId: string): Promise<Setup> => (await getSetups([theatreId])).get(theatreId)!;
 
@@ -341,14 +342,16 @@ export async function saveSetup(theatreId: string, body: Record<string, unknown>
   const now = Date.now();
   const prices = readPriceList(body);
   if (!prices.ok) throw new Problem(prices.error);
+  const parking = body.parking === undefined ? { ok: true as const, value: before.parking } : readParkingRates(body.parking);
+  if (!parking.ok) throw new Problem(parking.error);
   const timings = readTimings(body.timings ?? before.timings);
   await query(
-    `INSERT INTO exhibitor_theatres (theatre_id, prices, timings, updated_at, updated_by) VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (theatre_id) DO UPDATE SET prices = EXCLUDED.prices, timings = EXCLUDED.timings,
+    `INSERT INTO exhibitor_theatres (theatre_id, prices, timings, updated_at, updated_by, parking) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (theatre_id) DO UPDATE SET prices = EXCLUDED.prices, parking = EXCLUDED.parking, timings = EXCLUDED.timings,
        updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-    [theatreId, JSON.stringify(prices.value), JSON.stringify(timings), now, by]
+    [theatreId, JSON.stringify(prices.value), JSON.stringify(timings), now, by, JSON.stringify(parking.value)]
   );
-  return { prices: prices.value, timings, savedAt: now };
+  return { prices: prices.value, parking: parking.value, timings, savedAt: now };
 }
 
 // ---- A movie's own ticket prices ----

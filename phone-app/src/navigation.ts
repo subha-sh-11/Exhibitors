@@ -43,7 +43,7 @@ export type RootStackParamList = {
   // The canteen book: one day of every item's stock. A purchase or item passed in is changed or removed.
   Canteen: { theatreId: string; date: string };
   CanteenPurchase: { theatreId: string; date: string; items: CanteenItemRef[]; purchase?: CanteenPurchase };
-  CanteenItem: { theatreId: string; item?: CanteenItemRef };
+  CanteenItem: { theatreId: string; item?: CanteenItemRef; raw: CanteenItemRef[] };
   // movieId shows one movie's day; without it, every movie at the theatre.
   DaySummary: { theatreId: string; date: string; movieId?: string };
 };

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { INDIAN_MONEY_DASH } from "@/shared/indian-numbers";
 import { CANTEEN_GST, gstIn, MC_GST, PARKING_GST, ticketGstRate, ticketTax, type TicketTax } from "@/shared/gst";
 import { lineAmount } from "@/shared/lines";
 import { round2 } from "@/shared/money";
@@ -20,8 +21,9 @@ const COLORS = {
   split: "FFFCE4D6",
 };
 /** Nothing shows as a dash, so the shows that sold stand out. */
-const MONEY = '#,##0.00;-#,##0.00;"-"';
+const MONEY = INDIAN_MONEY_DASH;
 const COUNT = '0;-0;"-"';
+const PERCENT = '0.##"%"';
 
 type Rate = 5 | 18;
 type Row = ReportShow & { tax: TicketTax; no: number };
@@ -148,8 +150,8 @@ function columnsFor(rows: Row[]): Column[] {
     plain("theatre", "Theatre name", 24, (r) => r.theatre),
     plain("show", "show name", 16, (r) => r.show),
     plain("time", "Show Time", 11, (r) => clock(r.time)),
-    // For the office to type in: bookings are off for now, so the app doesn't know them.
-    plain("distributor", "Distributor Name", 20, () => null),
+    // Whoever has the movie in this theatre's area, as set on the movie.
+    plain("distributor", "Distributor Name", 20, (r) => r.share?.distributor || null),
     plain("others", "others-1", 12, () => null),
     plain("movie", "Movie Name", 20, (r) => r.movie),
 
@@ -175,12 +177,35 @@ function columnsFor(rows: Row[]): Column[] {
     formula("gstMc", "mc-GST", COLORS.eighteen, (c) => gstOf(c("mc"), MC_GST), (r) => r.tax.mcGst),
     formula("gst", "total GST", COLORS.basic, (c) => `${c("gst5")}+${c("gst18")}+${c("gstMc")}`, (r) => r.tax.gst),
 
-    { key: "pctSvc", head: "SVC", group: "Sharing %", fill: COLORS.share, value: () => null },
-    { key: "pctDistributor", head: "Distributor", fill: COLORS.share, value: () => null },
-    { key: "svc", head: "SVC", group: "Sharing ₹", fill: COLORS.share, format: MONEY, value: () => null },
-    { key: "distributorPart", head: "Distributor", fill: COLORS.share, format: MONEY, value: () => null },
-    { key: "rentWeek", head: "rent p.week", format: MONEY, value: (r) => r.rentWeek || null },
-    amount("rentShow", "rent p.day, by show", (r) => r.rentShow, { width: 20 }),
+    // The shares come from the rules on the Terms page. With a %, the rupees are a formula on the net
+    // (basic without mc), as the office's sheet has it. When the distributor gets the rent there's no %.
+    {
+      key: "pctSvc", head: "SVC", group: "Sharing %", fill: COLORS.share, format: PERCENT,
+      value: (r, c) => (r.share?.pct == null ? null : { formula: `100-${c("pctDistributor")}`, result: round2(100 - r.share.pct) }),
+    },
+    { key: "pctDistributor", head: "Distributor", fill: COLORS.share, format: PERCENT, value: (r) => r.share?.pct ?? null },
+    {
+      key: "svc", head: "SVC", group: "Sharing ₹", fill: COLORS.share, format: MONEY, sum: true,
+      value: (r, c) =>
+        r.share?.svcAmt == null
+          ? null
+          : r.share.pct == null
+            ? r.share.svcAmt
+            : { formula: `${c("basic5")}+${c("basic18")}-${c("distributorPart")}`, result: r.share.svcAmt },
+    },
+    {
+      key: "distributorPart", head: "Distributor", fill: COLORS.share, format: MONEY, sum: true,
+      value: (r, c) =>
+        r.share?.distributorAmt == null
+          ? null
+          : r.share.pct == null
+            ? r.share.distributorAmt
+            : { formula: `ROUND((${c("basic5")}+${c("basic18")})*${c("pctDistributor")}/100,2)`, result: r.share.distributorAmt },
+    },
+    { key: "terms", head: "Terms used", fill: COLORS.share, width: 60, value: (r) => (r.share ? [r.share.rule, r.share.note].filter(Boolean).join(" · ") : null) },
+    // A screen on rent: the rent for its block of shows, and one show's part of it.
+    { key: "rentBlock", head: "Rent (28 shows)", format: MONEY, width: 16, value: (r) => r.share?.rent ?? null },
+    { key: "rentShow", head: "Rent per show", format: MONEY, width: 14, value: (r) => r.share?.rentShow ?? null },
     amount("canteen", "Canteen", (r) => r.sales.canteen),
     amount("parking", "Parking", (r) => r.sales.parking),
     amount("other", "Other income", (r) => r.sales.other, { width: 14 }),

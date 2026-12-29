@@ -55,7 +55,7 @@ const senders = (shows: OfficeShow[]) => [...new Set(shows.map((s) => s.enteredB
 
 /**
  * Shows in groups that open and close. By theatre or movie, each holds its days; by day, each day holds its theatres.
- * The newest group starts open, and so does any with a show to approve.
+ * Only the newest group starts open, so the page stays short; each heading says how many wait for approval.
  */
 export default function ShowList({
   shows: all,
@@ -73,12 +73,12 @@ export default function ShowList({
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const groups = groupsOf(all, by);
-  const isOpen = (g: Group, i: number) => toggled[`${by} ${g.key}`] ?? (openAll || i === 0 || g.shows.some(isWaiting));
+  const isOpen = (g: Group, i: number) => toggled[`${by} ${g.key}`] ?? (openAll || i === 0);
   const setEvery = (open: boolean) => setToggled((t) => ({ ...t, ...Object.fromEntries(groups.map((g) => [`${by} ${g.key}`, open])) }));
   const everyOpen = groups.every(isOpen);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {groups.length > 1 && (
         <div className="flex justify-end">
           <button onClick={() => setEvery(!everyOpen)} className="text-sm font-medium text-brand-700 hover:underline">{everyOpen ? "Close all" : "Open all"}</button>
@@ -94,12 +94,12 @@ export default function ShowList({
               <button
                 aria-expanded={open}
                 onClick={() => setToggled((t) => ({ ...t, [`${by} ${g.key}`]: !open }))}
-                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-muted"
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 border-l-4 border-brand-600 bg-brand-50 px-4 py-3 text-left transition hover:bg-brand-100"
               >
-                <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 text-faint transition ${open ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth={2}>
+                <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 text-brand-700 transition ${open ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth={2}>
                   <path d="M9 6l6 6-6 6" />
                 </svg>
-                <span className="text-base font-semibold text-strong">{g.name}</span>
+                <span className="text-base font-bold text-brand-700">{g.name}</span>
                 {g.place && <span className="text-sm text-body">{g.place}</span>}
                 <span className="text-sm text-faint">{shows(g.shows.length)}</span>
                 {by === "theatre" && senders(g.shows) && <span className="text-sm text-faint">Sent by {senders(g.shows)}</span>}
@@ -127,8 +127,8 @@ function Part({ part, titles, withTheatre, busy, onDecide }: { part: Group; titl
   const screens = screensOf(rows);
   const named = withTheatre || screens.length > 1;
   return (
-    <div className="border-t border-line">
-      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 bg-muted px-4 py-2">
+    <div className="border-t-2 border-line">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 bg-chip px-4 py-2">
         <h4 className="text-sm font-semibold text-strong">{part.name}</h4>
         <span className="text-sm text-faint">{[!named && screens[0].name, shows(rows.length)].filter(Boolean).join(", ")}</span>
         {waiting.length > 0 && (
@@ -157,7 +157,7 @@ function Part({ part, titles, withTheatre, busy, onDecide }: { part: Group; titl
           {screens.map((screen) => (
             <tbody key={screen.key}>
               {named && (
-                <tr className="border-y border-line">
+                <tr className="border-y border-line bg-muted">
                   <th colSpan={6} scope="rowgroup" className="px-4 py-2 text-left text-sm font-semibold text-strong">
                     {withTheatre ? `${screen.place}, ${screen.name}` : screen.name} <span className="ml-1 font-normal text-faint">{shows(screen.shows.length)}</span>
                   </th>
@@ -210,7 +210,7 @@ function Part({ part, titles, withTheatre, busy, onDecide }: { part: Group; titl
           ))}
           {rows.length > 1 && (
             <tfoot>
-              <tr className="font-semibold">
+              <tr className="border-t-2 border-line bg-chip font-semibold">
                 <td colSpan={2} className={`${td} text-strong`}>Total</td>
                 <td className={`${tdRight} !text-strong`}>{rs(sum(rows, (s) => s.ticketTotal))}</td>
                 <td className={`${tdRight} !text-strong`}>{rs(sum(rows, (s) => s.canteenTotal))}</td>

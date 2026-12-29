@@ -150,6 +150,8 @@ export async function theatreDay(movieId: string, theatreId: string, day: string
     screens: theatre.screens,
     shows: slots,
     /** The seat classes a new show starts with, at this theatre's prices. */
+    /** What parking costs here. */
+    parkingRates: setup.parking,
     starting: why ? [] : await startingTicketsAt(theatreId, movieId),
     /** The maintenance charge in each of its tickets. */
     mc: theatre.mc,

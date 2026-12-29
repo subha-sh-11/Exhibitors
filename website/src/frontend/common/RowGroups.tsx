@@ -41,7 +41,7 @@ export default function RowGroups<T>({
 
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface" style={{ "--cols": columns } as CSSProperties}>
-      <div className={`${rowGrid} sticky top-0 z-10 hidden border-b border-line bg-surface px-5 py-3 text-xs font-semibold uppercase tracking-wider text-faint md:grid`}>
+      <div className={`${rowGrid} sticky top-0 z-10 hidden border-b border-brand-100 bg-brand-50 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-brand-700 md:grid`}>
         {head.map((h, i) => (
           <span key={i}>{h}</span>
         ))}

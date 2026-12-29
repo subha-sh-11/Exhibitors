@@ -3,9 +3,8 @@
 import Link from "next/link";
 import type { Todo } from "@/backend/todo";
 import { useApi } from "@/frontend/common/api";
-import { card } from "@/frontend/common/ui";
+import { card, cardHead, pill } from "@/frontend/common/ui";
 
-const go = "shrink-0 text-sm font-medium text-brand-700 hover:underline";
 
 /** What's waiting for the person signed in, so they know where to start. */
 export default function TodoCard() {
@@ -18,7 +17,7 @@ export default function TodoCard() {
     <>
       {next && (
         <section className={`${card} overflow-hidden`}>
-          <h3 className="border-b border-line px-4 py-3 text-sm font-semibold text-strong">
+          <h3 className={cardHead}>
             Getting started: {steps.filter((s) => s.done).length} of {steps.length} done
           </h3>
           <ol>
@@ -35,7 +34,7 @@ export default function TodoCard() {
                   {s.text}
                   {s.done && <span className="sr-only"> (done)</span>}
                 </span>
-                {!s.done && <Link href={s.href} className={go}>{s.action}</Link>}
+                {!s.done && <Link href={s.href} className={pill}>{s.action}</Link>}
               </li>
             ))}
           </ol>
@@ -43,12 +42,12 @@ export default function TodoCard() {
       )}
       {tasks.length > 0 && (
         <section className={`${card} overflow-hidden`}>
-          <h3 className="border-b border-line px-4 py-3 text-sm font-semibold text-strong">Waiting for you</h3>
+          <h3 className={cardHead}>Waiting for you</h3>
           <ul>
             {tasks.map((t) => (
               <li key={t.key} className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5 last:border-0">
                 <span className="min-w-0 text-sm text-body">{t.text}</span>
-                <Link href={t.href} className={go}>{t.action}</Link>
+                <Link href={t.href} className={pill}>{t.action}</Link>
               </li>
             ))}
           </ul>

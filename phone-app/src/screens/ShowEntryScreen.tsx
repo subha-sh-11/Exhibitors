@@ -2,9 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, sumOf, type DayMovie, type DayScreen, type ShowSales, type Slot, type TicketLine } from "../api";
+import { api, ONLINE, sumOf, type DayMovie, type DayScreen, type OnlineBy, type ParkingRates, type ShowSales, type Slot, type TicketLine, VEHICLES, type VehicleKey } from "../api";
 import { Banner, Card, Split } from "../components/bits";
-import { AmountsSection, countsOf, OnlineSection, salesProblem, TicketsSection, ticketTotal, type Amounts, type TicketCount } from "../components/SalesFields";
+import { AmountsSection, countsOf, OnlineSection, ParkingSection, parkedTotal, salesProblem, TicketsSection, ticketTotal, type Amounts, type OnlineAmounts, type Parked, type TicketCount } from "../components/SalesFields";
 import { StartTime } from "../components/StartTime";
 import { Button, ErrorState, Loading, Row, Section } from "../components/ui";
 import { clock, count, fromDay, inr, longDate } from "../format";
@@ -16,9 +16,10 @@ import { useLoad } from "../useLoad";
 
 const REASONS = ["No audience", "Power or projector problem", "Cancelled by the theatre", "Other reason"];
 
-type Draft = { tickets: TicketCount[]; amounts: Amounts; online: string; is3d: boolean };
+/** amounts.parking follows the vehicles, or is the one total of a show from before they were counted. */
+type Draft = { tickets: TicketCount[]; amounts: Amounts; parked: Parked; online: OnlineAmounts; is3d: boolean };
 
-const NOTHING: ShowSales = { tickets: [], canteen: 0, parking: 0, other: 0, online: 0, is3d: false };
+const NOTHING: ShowSales = { tickets: [], canteen: 0, parking: 0, vehicles: [], other: 0, online: 0, onlineBy: { edc: 0, viben: 0, zomato: 0, other: 0 }, is3d: false };
 
 /** What was sent before, then the theatre's other seat classes with nothing entered. */
 function draftOf(sent: ShowSales | null, start: TicketLine[]): Draft {
@@ -27,7 +28,9 @@ function draftOf(sent: ShowSales | null, start: TicketLine[]): Draft {
   return {
     tickets: countsOf([...(sent?.tickets ?? []), ...start.filter((l) => !named.has(l.item.toLowerCase()))]),
     amounts: { canteen: amount(sent?.canteen), parking: amount(sent?.parking), other: amount(sent?.other) },
-    online: amount(sent?.online),
+    parked: Object.fromEntries(VEHICLES.map((v) => [v.key, amount(sent?.vehicles.find((l) => l.key === v.key)?.qty)])) as Parked,
+    // Most shows use only some of these, so one with nothing stays empty.
+    online: Object.fromEntries(ONLINE.map((o) => [o.key, amount(sent?.onlineBy[o.key] || undefined)])) as OnlineAmounts,
     is3d: sent?.is3d ?? false,
   };
 }
@@ -61,7 +64,7 @@ export default function ShowEntryScreen({ navigation, route }: ScreenProps<"Show
   // Always loaded fresh, so a price the admin has just changed isn't missed.
   const { data, error, reload } = useLoad(async () => {
     const [day, start] = await Promise.all([api.day(theatreId, date), api.tickets(theatreId, movieId)]);
-    return { day, start: start.tickets };
+    return { day, start: start.tickets, rates: start.parking };
   });
 
   const movie = data?.day.movies.find((m) => m.id === movieId);
@@ -96,6 +99,7 @@ export default function ShowEntryScreen({ navigation, route }: ScreenProps<"Show
       show={show}
       seats={screen?.seats ?? 0}
       start={data.start}
+      rates={data.rates}
       multiplex={data.day.multiplex}
       otherMovies={data.day.movies.filter((m) => m.canEnter).length > 1}
     />
@@ -110,6 +114,7 @@ function ShowForm({
   show,
   seats,
   start,
+  rates: usualRates,
   multiplex,
   otherMovies,
 }: {
@@ -121,6 +126,8 @@ function ShowForm({
   /** The screen's seats, or 0 when they aren't set. */
   seats: number;
   start: TicketLine[];
+  /** What parking costs here. */
+  rates: ParkingRates;
   multiplex: boolean;
   /** Whether another movie is running, so an unsent show can be changed to it. */
   otherMovies: boolean;
@@ -138,6 +145,8 @@ function ShowForm({
     setDraft({ ...draft, ...part });
     setChanged(true);
   };
+  // A show being corrected keeps the rates it was sent with.
+  const rates: ParkingRates = { ...usualRates, ...Object.fromEntries(show.vehicles.map((l) => [l.key, l.rate])) };
   const [didntRun, setDidntRun] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [otherReason, setOtherReason] = useState("");
@@ -202,8 +211,9 @@ function ShowForm({
         is3d: draft.is3d,
         canteen: totals.canteenTotal,
         parking: totals.parkingTotal,
+        vehicles: Object.fromEntries(VEHICLES.map((v) => [v.key, Number(draft.parked[v.key])])) as Record<VehicleKey, number>,
         other: totals.otherTotal,
-        online: Number(draft.online),
+        onlineBy: Object.fromEntries(ONLINE.map((o) => [o.key, Number(draft.online[o.key])])) as OnlineBy,
       }),
     );
   const finalReason = reason === "Other reason" ? otherReason.trim() : reason;
@@ -330,10 +340,17 @@ function ShowForm({
                 />
               </Section>
             )}
+            <ParkingSection
+              parked={draft.parked}
+              rates={rates}
+              total={totals.parkingTotal}
+              locked={locked}
+              onChange={(parked) => change({ parked, amounts: { ...draft.amounts, parking: String(parkedTotal(parked, rates)) } })}
+            />
             <AmountsSection amounts={draft.amounts} locked={locked} onChange={(amounts) => change({ amounts })} />
             {locked ? null : <Text style={styles.intro}>Type each one&apos;s total for this show, in whole rupees. Leave it empty if there was none.</Text>}
             <OnlineSection online={draft.online} collected={income} locked={locked} onChange={(online) => change({ online })} />
-            {locked ? null : <Text style={styles.intro}>Of everything this show collected, how much came by UPI, card or a booking app. The rest is counted as cash.</Text>}
+            {locked ? null : <Text style={styles.intro}>Of everything this show collected, type how much came each way. Leave it empty if there was none. The rest is counted as cash.</Text>}
 
             <Card>
               <View style={styles.totalRow}>

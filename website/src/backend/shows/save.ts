@@ -5,7 +5,7 @@ import { isClock, isoDate, words } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
 import { getMovie, type MovieInfo } from "@/backend/movies";
 import { getMoviePrices, getSetup, openTheatre, type TheatreInfo } from "@/backend/theatres";
-import { AMOUNTS, NOTHING_SOLD, readAmount, readOnline, readTickets, showTotals, startingTickets, type ShowSales, type TicketLine } from "@/shared/lines";
+import { AMOUNTS, NO_ONLINE, NOTHING_SOLD, readAmount, ratesFor, readOnline, readParking, readTickets, showTotals, startingTickets, type ParkingRates, type ShowSales, type TicketLine } from "@/shared/lines";
 import { ONE_SHOW, salesOf, SHOW, SHOW_FROM, type ShowRow } from "./common";
 
 // Saving and clearing a show, whoever does it: a manager for their theatre, or an admin.
@@ -37,7 +37,7 @@ async function pricesFor(theatreId: string, movieId: string, saved: TicketLine[]
 }
 
 /** What a show sold, as typed. Prices only change when an admin sends them from the website. */
-function readSales(body: Record<string, unknown>, kept: Pick<ShowSales, "is3d" | "mc" | "online">, prices?: { item: string; price: number | null }[]): ShowSales {
+function readSales(body: Record<string, unknown>, kept: Pick<ShowSales, "is3d" | "mc" | "online" | "onlineBy">, rates: ParkingRates, prices?: { item: string; price: number | null }[]): ShowSales {
   const tickets = readTickets(body.tickets, prices);
   if (!tickets.ok) throw new Problem(tickets.error);
   const sales: ShowSales = {
@@ -47,16 +47,18 @@ function readSales(body: Record<string, unknown>, kept: Pick<ShowSales, "is3d" |
     is3d: typeof body.is3d === "boolean" ? body.is3d : kept.is3d,
     mc: kept.mc,
   };
+  const parking = readParking(body, rates);
+  if (!parking.ok) throw new Problem(parking.error);
+  Object.assign(sales, parking.value);
   for (const { key, title } of AMOUNTS) {
+    if (key === "parking") continue;
     const amount = readAmount(body[key], title);
     if (!amount.ok) throw new Problem(amount.error);
     sales[key] = amount.value;
   }
-  // An older phone app doesn't send this either, so what was saved stays, as far as the show still collected it.
-  const { income } = showTotals(sales);
-  const online = readOnline(body.online ?? Math.min(kept.online, Math.floor(income)), income);
+  const online = readOnline(body, kept, showTotals(sales).income);
   if (!online.ok) throw new Problem(online.error);
-  return { ...sales, online: online.value };
+  return { ...sales, ...online.value };
 }
 
 /**
@@ -113,8 +115,8 @@ export async function saveShow(theatreId: string, who: Enterer, body: Record<str
   if (didNotRun === null) {
     // A show being corrected keeps the prices and maintenance charge it was entered with.
     const before = saved?.movie_id === movie.id && !saved.reason ? salesOf(saved) : null;
-    const kept = before ?? { is3d: false, mc: theatre.mc, online: 0 };
-    sales = readSales(body, kept, ownPrices ? undefined : await pricesFor(theatreId, movie.id, before?.tickets ?? []));
+    const kept = before ?? { is3d: false, mc: theatre.mc, online: 0, onlineBy: NO_ONLINE };
+    sales = readSales(body, kept, ratesFor(setup.parking, before?.vehicles ?? []), ownPrices ? undefined : await pricesFor(theatreId, movie.id, before?.tickets ?? []));
   }
   const totals = showTotals(sales);
 
@@ -122,12 +124,13 @@ export async function saveShow(theatreId: string, who: Enterer, body: Record<str
   const done = await query(
     `INSERT INTO exhibitor_shows (id, theatre_id, screen_id, screen_name, date, slot_key, movie_id, label, time, time_reason,
        is_extra, status, canteen_total, parking_total, other_total, reason, manager_id, entered_by,
-       tickets, ticket_total, ticket_gst, seats, is_3d, mc, ticket_nett, online_total)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+       tickets, ticket_total, ticket_gst, seats, is_3d, mc, ticket_nett, online_total, edc_total, viben_total, zomato_total, vehicles)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
      ON CONFLICT (theatre_id, screen_id, date, slot_key) DO UPDATE SET
        screen_name = EXCLUDED.screen_name, time = EXCLUDED.time, time_reason = EXCLUDED.time_reason, status = EXCLUDED.status,
        tickets = EXCLUDED.tickets, ticket_total = EXCLUDED.ticket_total, ticket_gst = EXCLUDED.ticket_gst, seats = EXCLUDED.seats,
        is_3d = EXCLUDED.is_3d, mc = EXCLUDED.mc, ticket_nett = EXCLUDED.ticket_nett, online_total = EXCLUDED.online_total,
+       edc_total = EXCLUDED.edc_total, viben_total = EXCLUDED.viben_total, zomato_total = EXCLUDED.zomato_total, vehicles = EXCLUDED.vehicles,
        canteen_total = EXCLUDED.canteen_total, parking_total = EXCLUDED.parking_total, other_total = EXCLUDED.other_total,
        reason = EXCLUDED.reason, note = NULL, manager_id = EXCLUDED.manager_id, entered_by = EXCLUDED.entered_by,
        decided_by = NULL, submitted_at = now()
@@ -160,6 +163,10 @@ export async function saveShow(theatreId: string, who: Enterer, body: Record<str
       sales.mc,
       totals.ticketNett,
       sales.online,
+      sales.onlineBy.edc,
+      sales.onlineBy.viben,
+      sales.onlineBy.zomato,
+      JSON.stringify(sales.vehicles),
     ]
   );
   if (!done.length) {

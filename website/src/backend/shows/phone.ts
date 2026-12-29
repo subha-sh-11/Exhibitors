@@ -6,7 +6,7 @@ import { query } from "@/backend/core/db";
 import { isoDate } from "@/backend/core/input";
 import { Problem } from "@/backend/core/problem";
 import { dayName, listMovies, type MovieInfo } from "@/backend/movies";
-import { getSetups, listTheatres, openTheatre, type TheatreInfo } from "@/backend/theatres";
+import { getSetup, getSetups, listTheatres, openTheatre, type TheatreInfo } from "@/backend/theatres";
 import { NOTHING_SOLD, showTotals, ticketsSold } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 import { salesOf, SHOW, SHOW_FROM, slotId, SUMS, totalsFrom, totalsOf, type ShowRow, type ShowStatus, type Sums } from "./common";
@@ -382,7 +382,8 @@ export async function phoneToday(user: PhoneUser, day?: string | null) {
 /** The seat classes a new show of this movie starts with, at the admin's prices. */
 export async function phoneTickets(user: PhoneUser, theatreId: string, movieId: string) {
   await reach(user, theatreId);
-  return { tickets: await startingTicketsAt(theatreId, movieId) };
+  const [tickets, setup] = await Promise.all([startingTicketsAt(theatreId, movieId), getSetup(theatreId)]);
+  return { tickets, parking: setup.parking };
 }
 
 export async function phoneSaveShow(user: PhoneUser, theatreId: string, body: Record<string, unknown>) {

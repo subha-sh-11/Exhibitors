@@ -19,7 +19,7 @@ export const managerMessage = (m: Manager, theatres: string[], contact: Contact 
   (m.username
     ? `\n2. Username: ${m.username}\nPassword: ${password || "the one you were given"}\n3. Tap Sign in.`
     : `\n2. Tap "Use my phone number" and type ${m.phone}\n3. Type the 6-digit code.`) +
-  `\n4. When a show ends, tap it, choose the movie, and type how many tickets sold. Then type the total from canteen and from parking, and send it.` +
+  `\n4. When a show ends, tap it, choose the movie, and type how many tickets sold. Then type how many vehicles parked and the total from the canteen, and send it.` +
   (contact ? `\n\nQuestions? Call ${contact.name || "us"} on ${contact.phone}.` : "");
 
 export const adminMessage = (a: Admin, password: string) =>

@@ -45,7 +45,9 @@ try {
   await db.query(TABLES);
 
   if (reset) {
-    await db.query(`TRUNCATE ${[...names, "exhibitor_sessions", "exhibitor_login_codes"].join(", ")}`);
+    // exhibitor_setup too, so the company's theatres and terms are added again when the server next starts.
+    const terms = ["exhibitor_rules", "exhibitor_rule_log", "exhibitor_rents", "exhibitor_movie_distributors", "exhibitor_setup"];
+    await db.query(`TRUNCATE ${[...new Set([...names, "exhibitor_sessions", "exhibitor_login_codes", ...terms])].join(", ")}`);
   } else {
     for (const name of names) {
       const { rows } = await db.query(`SELECT 1 FROM ${name} LIMIT 1`);

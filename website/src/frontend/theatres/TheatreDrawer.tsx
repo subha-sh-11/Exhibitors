@@ -9,6 +9,7 @@ import Drawer, { Panel } from "@/frontend/common/Drawer";
 import { count, rs } from "@/frontend/common/format";
 import PriceEditor, { bodyOf, draftOf, type PriceDraft } from "@/frontend/common/PriceEditor";
 import { USUAL_MC } from "@/shared/gst";
+import { VEHICLES, type VehicleKey } from "@/shared/lines";
 import { REGIONS } from "@/shared/regions";
 import { danger, field, Label, Notice, primary, RemoveButton, secondary } from "@/frontend/common/ui";
 
@@ -58,6 +59,7 @@ export function TheatreDrawer({
   const path = `/api/theatres/${theatre.id}/setup`;
   const { data, setData, error } = useApi<Setup>(path);
   const [draft, setDraft] = useState<PriceDraft | null>(null);
+  const [parking, setParking] = useState<Record<VehicleKey, string> | null>(null);
   const [timings, setTimings] = useState<Timing[]>([]);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,7 @@ export function TheatreDrawer({
     if (!data) return;
     setDraft(draftOf(data.prices));
     setTimings(data.timings);
+    setParking(Object.fromEntries(VEHICLES.map((v) => [v.key, String(data.parking[v.key])])) as Record<VehicleKey, string>);
     setChanged(false);
   }, [data]);
 
@@ -102,7 +105,7 @@ export function TheatreDrawer({
     if (!draft) return;
     setBusy(true);
     try {
-      setData(await api<Setup>(path, { method: "PUT", body: { ...bodyOf(draft), timings } }));
+      setData(await api<Setup>(path, { method: "PUT", body: { ...bodyOf(draft), timings, ...(parking ? { parking } : {}) } }));
       setMessage({ tone: "ok", text: "Saved. The app uses this for the next show entered here." });
       await onChanged();
     } catch (e) {
@@ -113,7 +116,7 @@ export function TheatreDrawer({
   }
 
   const close = () => {
-    if (!changed || confirm("Close without saving the prices and show times you changed?")) onClose();
+    if (!changed || confirm("Close without saving the prices, parking rates and show times you changed?")) onClose();
   };
 
   return (
@@ -135,7 +138,7 @@ export function TheatreDrawer({
       footer={
         <>
           <button onClick={save} disabled={busy || !draft || (!changed && data?.savedAt !== null)} className={primary}>
-            {busy ? "Saving…" : "Save prices and show times"}
+            {busy ? "Saving…" : "Save changes"}
           </button>
           <button type="button" onClick={close} className={secondary}>Close</button>
           {message && <span className={`text-sm ${message.tone === "ok" ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600"}`}>{message.text}</span>}
@@ -227,6 +230,26 @@ export function TheatreDrawer({
               touch();
             }}
           />
+          {parking && (
+            <Panel title="Parking rates" note="The manager types only how many parked">
+              <div className="grid max-w-md grid-cols-2 gap-3 sm:grid-cols-4">
+                {VEHICLES.map((v) => (
+                  <Label key={v.key} text={`${v.title} ₹`}>
+                    <input
+                      className={`${field} text-right`}
+                      inputMode="numeric"
+                      value={parking[v.key]}
+                      placeholder="0"
+                      onChange={(e) => {
+                        setParking({ ...parking, [v.key]: e.target.value.replace(/\D/g, "") });
+                        touch();
+                      }}
+                    />
+                  </Label>
+                ))}
+              </div>
+            </Panel>
+          )}
           <Panel title="Show times" note="A normal day's shows on each screen">
             <div className="max-w-md space-y-2">
               {timings.map((t, i) => (
@@ -287,14 +310,17 @@ function TheatreForm({
     type: theatre?.type ?? "single",
     region: theatre?.region ?? "",
     mc: String(theatre?.mc ?? USUAL_MC),
+    // No longer asked for here: a screen's rent is on the Terms page, where it can differ by distributor.
     rentWeek: theatre?.rentWeek ? String(theatre.rentWeek) : "",
   });
   const [screens, setScreens] = useState<DraftScreen[]>(
     theatre?.screens.map((s) => ({ id: s.id, name: s.name, seats: s.seats ? String(s.seats) : "" })) ?? [{ id: "", name: "Screen 1", seats: "" }]
   );
   const [asked, setAsked] = useState(String(screens.length));
-  // More than one screen is always a multiplex.
-  const kind = screens.length > 1 ? "multiplex" : form.type;
+  // A new theatre with more than one screen starts as a multiplex until the admin picks. Some single
+  // screen theatres have two or three halls (Ranjani, TBR), so the choice is theirs, and an old one keeps its own.
+  const [picked, setPicked] = useState(Boolean(theatre));
+  const kind = picked ? form.type : screens.length > 1 ? "multiplex" : "single";
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -351,8 +377,15 @@ function TheatreForm({
           />
         </Label>
         <Label text="Kind">
-          <select className={field} value={kind} onChange={(e) => set({ type: e.target.value as TheatreInfo["type"] })}>
-            <option value="single" disabled={screens.length > 1}>Single screen</option>
+          <select
+            className={field}
+            value={kind}
+            onChange={(e) => {
+              setPicked(true);
+              set({ type: e.target.value as TheatreInfo["type"] });
+            }}
+          >
+            <option value="single">Single screen</option>
             <option value="multiplex">Multiplex</option>
           </select>
         </Label>
@@ -385,9 +418,6 @@ function TheatreForm({
         </Label>
         <Label text="Maintenance charge in each ticket ₹">
           <input className={field} value={form.mc} inputMode="decimal" onChange={(e) => set({ mc: e.target.value.replace(/[^\d.]/g, "") })} />
-        </Label>
-        <Label text="Theatre rent a week ₹ (if you pay one)">
-          <input className={field} value={form.rentWeek} inputMode="decimal" onChange={(e) => set({ rentWeek: e.target.value.replace(/[^\d.]/g, "") })} />
         </Label>
       </div>
       <div className="max-w-md space-y-2">

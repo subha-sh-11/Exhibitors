@@ -54,7 +54,7 @@ export default function MovieTheatrePage({ searchParams }: { searchParams: Promi
 
       {t && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          <Metric label="Collected" value={rs(t.income)} />
+          <Metric main label="Collected" value={rs(t.income)} />
           <Metric label="Tickets" value={rs(t.ticketTotal)} swatch={CHART.tickets} hint={`GST ${rs(t.ticketGst)}`} />
           <Metric label="Canteen" value={rs(t.canteenTotal)} swatch={CHART.canteen} />
           <Metric label="Parking" value={rs(t.parkingTotal)} swatch={CHART.parking} />

@@ -4,7 +4,7 @@ import { answer, readBody } from "@/backend/http";
 
 type Ctx = { params: Promise<{ id: string; itemId: string }> };
 
-// { name, unit, price }
+// { name, unit, price, kind, madeFrom, makes }
 export const PUT = (req: Request, { params }: Ctx) =>
   answer(async () => {
     const { id, itemId } = await params;

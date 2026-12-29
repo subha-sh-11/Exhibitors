@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, MONEY_OUT } from "../api";
 import { Button, Row, Section } from "../components/ui";
-import { fromDay, longDate } from "../format";
+import { fromDay, longDate, typedRupees } from "../format";
 import { useT } from "../i18n";
 import type { ScreenProps } from "../navigation";
 import { colors, focusRing, font, radius, space, tabular, type } from "../theme";
@@ -46,7 +46,7 @@ export default function MoneyOutScreen({ navigation, route }: ScreenProps<"Money
           <Text style={type.sub}>{longDate(fromDay(date))}</Text>
           <Text style={[styles.label, { marginTop: space(4) }]}>{t("Amount")} ₹</Text>
           <TextInput
-            value={amount}
+            value={typedRupees(amount)}
             onChangeText={(v) => setAmount(v.replace(/\D/g, "").slice(0, 8))}
             keyboardType="number-pad"
             inputMode="numeric"

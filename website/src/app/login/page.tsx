@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { rs } from "@/frontend/common/format";
-import { AMOUNTS, showTotals, type ShowSales } from "@/shared/lines";
+import { AMOUNTS, NO_ONLINE, showTotals, type ShowSales } from "@/shared/lines";
 
 // One show as the product records it. Made-up figures, and labelled as a sample.
 const SAMPLE: ShowSales = {
@@ -13,40 +13,41 @@ const SAMPLE: ShowSales = {
   ],
   canteen: 23500,
   parking: 3820,
-  other: 1200, online: 0, is3d: false, mc: 5
+  vehicles: [],
+  other: 1200, online: 0, onlineBy: NO_ONLINE, is3d: false, mc: 5
 };
 
 function SampleShow() {
   const t = showTotals(SAMPLE);
   return (
-    <div className="w-full max-w-md rounded-2xl bg-[#fffdfa] p-6 shadow-2xl" aria-label="A sample show">
+    <div className="w-full max-w-md rounded-2xl bg-[#ffffff] p-6 shadow-2xl" aria-label="A sample show">
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-base font-semibold text-[#2a1b09]">First show, 6:00 pm</p>
-        <p className="text-xs text-[#8a6a53]">Sample</p>
+        <p className="text-base font-semibold text-[#141b26]">First show, 6:00 pm</p>
+        <p className="text-xs text-[#5f6b7c]">Sample</p>
       </div>
-      <p className="text-sm text-[#8a6a53]">Screen 1</p>
-      <p className="mt-5 flex justify-between border-b border-[#f0dcc9] pb-1 text-sm font-semibold text-[#3d2415]">
+      <p className="text-sm text-[#5f6b7c]">Screen 1</p>
+      <p className="mt-5 flex justify-between border-b border-[#dbe3ee] pb-1 text-sm font-semibold text-[#1a2230]">
         Tickets <span className="tabular-nums">{rs(t.ticketTotal)}</span>
       </p>
       {SAMPLE.tickets.map((r) => (
-        <p key={r.item} className="flex justify-between pt-1.5 text-sm text-[#6b4a35]">
+        <p key={r.item} className="flex justify-between pt-1.5 text-sm text-[#3d4656]">
           {r.item} <span className="tabular-nums">{r.qty} × {rs(r.price ?? 0)}</span>
         </p>
       ))}
       {AMOUNTS.map((a) => (
-        <p key={a.key} className="mt-4 flex justify-between border-b border-[#f0dcc9] pb-1 text-sm font-semibold text-[#3d2415]">
+        <p key={a.key} className="mt-4 flex justify-between border-b border-[#dbe3ee] pb-1 text-sm font-semibold text-[#1a2230]">
           {a.title} <span className="tabular-nums">{rs(SAMPLE[a.key])}</span>
         </p>
       ))}
-      <p className="mt-5 flex items-baseline justify-between border-t-2 border-[#c2410c] pt-3 text-sm font-semibold text-[#3d2415]">
-        Show collection <span className="text-2xl tabular-nums text-[#c2410c]">{rs(t.income)}</span>
+      <p className="mt-5 flex items-baseline justify-between border-t-2 border-[#1d4ed8] pt-3 text-sm font-semibold text-[#1a2230]">
+        Show collection <span className="text-2xl tabular-nums text-[#1d4ed8]">{rs(t.income)}</span>
       </p>
     </div>
   );
 }
 
 const input =
-  "w-full rounded-lg border border-[#f0dcc9] bg-white px-3.5 py-2.5 text-sm text-[#3d2415] outline-none transition focus:border-[#ea580c] focus:ring-2 focus:ring-[#f97316]/25";
+  "w-full rounded-lg border border-[#dbe3ee] bg-white px-3.5 py-2.5 text-sm text-[#1a2230] outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-[#3b82f6]/25";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -84,7 +85,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col-reverse lg:flex-row">
       <aside
         className="flex w-full flex-col items-center justify-center gap-8 px-6 py-12 lg:w-[54%]"
-        style={{ backgroundImage: "linear-gradient(135deg,#7c2d12 0%,#c2410c 55%,#ea580c 100%)" }}
+        style={{ backgroundImage: "linear-gradient(135deg,#1e3a8a 0%,#1d4ed8 55%,#2563eb 100%)" }}
       >
         <h2 className="w-full max-w-md text-2xl font-bold leading-snug tracking-tight text-white">
           What every show collected, as soon as it ends.
@@ -92,22 +93,22 @@ export default function LoginPage() {
         <SampleShow />
       </aside>
 
-      <main className="flex w-full flex-1 items-center justify-center bg-[#fff8f1] p-6 py-12">
+      <main className="flex w-full flex-1 items-center justify-center bg-[#f6f8fb] p-6 py-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#ea580c] text-sm font-bold text-white">CE</span>
-            <p className="text-base font-semibold text-[#3d2415]">Cine Exhibitors</p>
+            <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#2563eb] text-sm font-bold text-white">CE</span>
+            <p className="text-base font-semibold text-[#1a2230]">Cine Exhibitors</p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#3d2415]">Admin sign in</h1>
-          <p className="mb-6 mt-1 text-sm text-[#8a6a53]">Managers sign in on the phone app.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1a2230]">Admin sign in</h1>
+          <p className="mb-6 mt-1 text-sm text-[#5f6b7c]">Managers sign in on the phone app.</p>
 
           <form onSubmit={submit} className="space-y-4">
-            <label className="block text-sm font-medium text-[#6b4a35]">
+            <label className="block text-sm font-medium text-[#3d4656]">
               <span className="mb-1.5 block">Username or email</span>
               <input type="text" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" className={input} />
             </label>
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-[#6b4a35]">Password</label>
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-[#3d4656]">Password</label>
               <div className="relative">
                 <input
                   id="password"
@@ -122,7 +123,7 @@ export default function LoginPage() {
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 px-3.5 text-sm font-medium text-[#9a3412]"
+                  className="absolute inset-y-0 right-0 px-3.5 text-sm font-medium text-[#1e40af]"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -132,13 +133,13 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-[#c2410c] py-2.5 text-sm font-semibold text-white transition hover:bg-[#9a3412] disabled:cursor-wait disabled:opacity-80"
+              className="w-full rounded-lg bg-[#1d4ed8] py-2.5 text-sm font-semibold text-white transition hover:bg-[#1e40af] disabled:cursor-wait disabled:opacity-80"
             >
               {loading ? "Signing in…" : "Sign in"}
             </button>
           </form>
 
-          <div className="mt-10 border-t border-[#f0dcc9] pt-5 text-center text-xs text-[#8a6a53]">
+          <div className="mt-10 border-t border-[#dbe3ee] pt-5 text-center text-xs text-[#5f6b7c]">
             <p>Powered by</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/lorven-logo.png" alt="Lorven AI Studio" className="mx-auto mt-2 h-8 w-auto" />

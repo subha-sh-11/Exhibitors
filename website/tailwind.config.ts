@@ -15,8 +15,6 @@ const config: Config = {
         strong: "var(--text-strong)",
         body: "var(--text-body)",
         faint: "var(--text-faint)",
-        sidebar: "var(--sidebar)",
-        "sidebar-fg": "var(--sidebar-fg)",
         brand: {
           50: "var(--brand-50)",
           100: "var(--brand-100)",

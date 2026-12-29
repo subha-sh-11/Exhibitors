@@ -19,6 +19,13 @@ import { colors, radius, space, tabular, type } from "../theme";
 import { useLoad } from "../useLoad";
 
 const MOST_WAITING = 5;
+
+/** The shows to fill under one heading for each day, in the order they came. */
+function byDay<T extends { date: string }>(shows: T[]): [string, T[]][] {
+  const days = new Map<string, T[]>();
+  for (const s of shows) days.set(s.date, [...(days.get(s.date) ?? []), s]);
+  return [...days];
+}
 /** How often Today looks for shows that have just started, while it's open. */
 const EVERY_MINUTE = 60_000;
 
@@ -132,25 +139,45 @@ export default function TodayScreen({ navigation }: TabProps<"TodayTab">) {
 
       {admin ? null : toEnter.length ? (
         <View style={{ marginTop: space(5) }}>
-          <Text style={styles.fillTitle}>
-            {t("Fill these shows")} · {toFillCount}
-          </Text>
-          <Text style={styles.fillHint}>Tap a show, type what it sold, and send it.</Text>
-          {toEnter.map((s) => (
-            <FillCard
-              key={`${s.theatreId}|${s.date}|${s.screenId}|${s.slotKey}`}
-              show={s}
-              today={data.today}
-              yesterday={yesterday}
-              showTheatre={manyTheatres}
-              onPress={() => {
-                setTheatreId(s.theatreId);
-                const show = { theatreId: s.theatreId, date: s.date, screenId: s.screenId, slotKey: s.slotKey };
-                if (s.movieId) navigation.navigate("ShowEntry", { ...show, movieId: s.movieId });
-                else navigation.navigate("PickMovie", show);
-              }}
-            />
-          ))}
+          <View style={styles.fillBanner}>
+            <Ionicons name="create-outline" size={26} color="#FFFFFF" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fillTitle}>
+                {t("Fill these shows")} · {toFillCount}
+              </Text>
+              <Text style={styles.fillBannerHint}>Tap a show, type what it sold, and send it.</Text>
+            </View>
+          </View>
+          {byDay(toEnter).map(([date, shows]) => {
+            const late = date !== data.today;
+            const name = date === data.today ? t("Today") : date === yesterday ? t("Yesterday") : weekdayDay(date);
+            return (
+              <View key={date}>
+                <View style={styles.dayHead}>
+                  <View style={[styles.dayDot, late && { backgroundColor: colors.danger }]} />
+                  <Text style={[styles.dayName, late && { color: colors.danger }]}>{name}</Text>
+                  <Text style={type.sub}>{shows.length === 1 ? t("1 show") : t("{n} shows", { n: shows.length })}</Text>
+                  {late ? <Text style={styles.lateTag}>{t("Late")}</Text> : null}
+                </View>
+                {shows.map((s) => (
+                  <FillCard
+                    key={`${s.theatreId}|${s.date}|${s.screenId}|${s.slotKey}`}
+                    show={s}
+                    today={data.today}
+                    yesterday={yesterday}
+                    showTheatre={manyTheatres}
+                    noDay
+                    onPress={() => {
+                      setTheatreId(s.theatreId);
+                      const show = { theatreId: s.theatreId, date: s.date, screenId: s.screenId, slotKey: s.slotKey };
+                      if (s.movieId) navigation.navigate("ShowEntry", { ...show, movieId: s.movieId });
+                      else navigation.navigate("PickMovie", show);
+                    }}
+                  />
+                ))}
+              </View>
+            );
+          })}
           {toFillCount > toEnter.length ? (
             <Text style={[styles.fillHint, { marginTop: space(2) }]}>{toFillCount - toEnter.length} more after these.</Text>
           ) : null}
@@ -277,8 +304,32 @@ function Arrow({ icon, label, off, onPress }: { icon: "chevron-back" | "chevron-
 }
 
 const styles = StyleSheet.create({
-  fillTitle: { ...type.title, fontSize: 18, marginHorizontal: space(4) },
+  fillBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(3),
+    marginHorizontal: space(4),
+    paddingVertical: space(3.5),
+    paddingHorizontal: space(4),
+    borderRadius: radius.card,
+    backgroundColor: colors.accent,
+  },
+  fillTitle: { ...type.title, fontSize: 19, color: "#FFFFFF" },
+  fillBannerHint: { ...type.sub, color: "rgba(255,255,255,0.88)", marginTop: 2 },
   fillHint: { ...type.sub, marginHorizontal: space(4), marginTop: 2 },
+  dayHead: { flexDirection: "row", alignItems: "center", gap: space(2), marginHorizontal: space(4), marginTop: space(4), marginBottom: space(0.5) },
+  dayDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
+  dayName: { ...type.strong, color: colors.accentText },
+  lateTag: {
+    ...type.caption,
+    fontWeight: "700",
+    color: colors.danger,
+    backgroundColor: colors.dangerSoft,
+    paddingHorizontal: space(2),
+    paddingVertical: 1,
+    borderRadius: 99,
+    overflow: "hidden",
+  },
   dayNav: {
     flexDirection: "row",
     alignItems: "center",

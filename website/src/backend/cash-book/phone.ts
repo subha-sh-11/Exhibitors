@@ -10,7 +10,7 @@ import { addMoneyOut, correctMoneyOut, removeMoneyOut } from "./money-out";
 export async function phoneCashBook(user: PhoneUser, theatreId: string, asked: string) {
   await reach(user, theatreId);
   const date = isoDate(asked);
-  const { theatre, today, from, total, days } = await getCashBook(theatreId, { from: date, to: date });
+  const { theatre, today, from, total, onlineBy, days } = await getCashBook(theatreId, { from: date, to: date });
   const day = days[0];
   const open = !user.managerId || from >= managerFrom();
   return {
@@ -18,6 +18,7 @@ export async function phoneCashBook(user: PhoneUser, theatreId: string, asked: s
     date: from,
     today,
     cash: total,
+    onlineBy,
     ticketTotal: day?.ticketTotal ?? 0,
     canteenTotal: day?.canteenTotal ?? 0,
     parkingTotal: day?.parkingTotal ?? 0,

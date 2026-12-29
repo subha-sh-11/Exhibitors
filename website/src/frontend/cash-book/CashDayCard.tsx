@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { CashDay, MoneyOut } from "@/backend/cash-book/book";
 import { count, dayLabel, rs } from "@/frontend/common/format";
 import { card } from "@/frontend/common/ui";
+import { ONLINE } from "@/shared/lines";
 import { round2 } from "@/shared/money";
 
 /** One day of a cash book, folded to its sums. Opened, it has money in on the left and money out on the right. */
@@ -49,7 +50,7 @@ export default function CashDayCard({
         <Side title="Money in" total={round2(d.opening + d.cashIn)}>
           <Line name="Opening cash" amount={d.opening} />
           {collected.map(([name, amount]) => (amount ? <Line key={name} name={name} amount={amount} /> : null))}
-          {d.online > 0 && <Line name="Less paid online" note="Not cash, so taken off" amount={-d.online} />}
+          {ONLINE.map((o) => (d.onlineBy[o.key] ? <Line key={o.key} name={`Less ${o.title}`} note="Not cash, so taken off" amount={-d.onlineBy[o.key]} /> : null))}
         </Side>
         <Side title="Money out" total={round2(d.moneyOut + d.closing)}>
           {d.entries.map((e) => (

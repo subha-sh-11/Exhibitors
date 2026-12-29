@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import type { CanteenReport } from "@/backend/canteen/report";
-import { messageOf, useApi } from "@/frontend/common/api";
+import CanteenSheet from "@/frontend/canteen/CanteenSheet";
+import ItemDrawer from "@/frontend/canteen/ItemDrawer";
+import { api, messageOf, useApi } from "@/frontend/common/api";
 import { downloadFile } from "@/frontend/common/download";
 import { count, indiaDay, rs } from "@/frontend/common/format";
-import { card, field, Metric, Notice, PageHead, secondary, td, tdRight, th, thRight } from "@/frontend/common/ui";
+import { card, field, Metric, Notice, openLink, openRow, PageHead, primary, secondary, td, tdRight, th, thRight } from "@/frontend/common/ui";
+import { KINDS } from "@/shared/canteen";
 import { regionsIn, REGIONS, STATES, stateOf, type State } from "@/shared/regions";
 
 type Asked = { from?: string; to?: string; state?: string; region?: string; theatreId?: string };
@@ -25,7 +28,7 @@ function month(back: number): [string, string] {
   return [day(first), back ? day(last) : indiaDay()];
 }
 
-/** Every theatre's canteen book: what was bought, sold, wasted and is left. Open a theatre for its items, day by day. */
+/** Every theatre's canteen book: what was received, sold, wasted and is left. Open a theatre for its items, day by day. */
 export default function CanteenPage({ searchParams }: { searchParams: Promise<Asked> }) {
   const asked = use(searchParams);
   const router = useRouter();
@@ -35,7 +38,7 @@ export default function CanteenPage({ searchParams }: { searchParams: Promise<As
   const filters = { state: asked.state ?? "", region: asked.region ?? "", theatreId: asked.theatreId ?? "" };
   const query = new URLSearchParams({ from, to, ...filters });
   for (const [k, v] of [...query]) if (!v) query.delete(k);
-  const { data, error, loading } = useApi<CanteenReport>(`/api/canteen?${query}`);
+  const { data, error, loading, load } = useApi<CanteenReport>(`/api/canteen?${query}`);
   const [getting, setGetting] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -69,6 +72,9 @@ export default function CanteenPage({ searchParams }: { searchParams: Promise<As
     ["Last month", month(1)],
   ];
   const t = data?.total;
+  // Stock is valued at what it cost, so with no bill entered yet there is no value to show.
+  const costed = !!data?.items.some((i) => i.cost);
+  const atCost = (n: number, hint: string) => (costed ? { value: rs(n), hint } : { value: "–", hint: "Needs a purchase with a bill" });
 
   return (
     <div className="space-y-5">
@@ -80,8 +86,9 @@ export default function CanteenPage({ searchParams }: { searchParams: Promise<As
           </button>
         }
       >
-        Each theatre&apos;s canteen stock, as its manager fills it on the phone: what was there in the morning, bought, sold, wasted and left. It&apos;s kept
-        apart from the shows and the cash book. Open a theatre to see its items day by day.
+        {one
+          ? "What this canteen received, sold and has left, day by day, as its manager fills it on the phone. Click an item to change its price or recipe."
+          : "Each theatre's canteen, as its manager fills it on the phone. Open a theatre to see its items day by day."}
       </PageHead>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -125,20 +132,21 @@ export default function CanteenPage({ searchParams }: { searchParams: Promise<As
       {(error || problem) && <Notice tone="error">{error || problem}</Notice>}
 
       {t && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Metric label="Bought" value={rs(t.bought)} hint={`${showDay(from)} to ${showDay(to)}`} />
-          <Metric label="Sales" value={rs(t.sales)} hint="Sold × each item's price" />
-          <Metric label="Wastage" value={rs(t.wastedValue)} hint="At what it cost" />
-          <Metric label="Missing" value={rs(t.missingValue)} hint="Counted less than there should be" />
-          <Metric label="Stock left" value={rs(t.leftValue)} hint={`At the end of ${showDay(to)}`} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+          <Metric label="Bought" value={rs(t.bought)} hint="Purchases with a bill" />
+          <Metric main label="Sales" value={rs(t.sales)} hint={`${showDay(from)} to ${showDay(to)}`} />
+          <Metric label="Per head" value={t.perHead === null ? "–" : rs(t.perHead)} hint={t.audience ? `${count(t.audience)} in the audience` : "No tickets entered on these days"} />
+          <Metric label="Wastage" {...atCost(t.wastedValue, "At what it cost")} />
+          <Metric label="Missing" {...atCost(t.missingValue, "Counted less than there should be")} />
+          <Metric label="Stock left" {...atCost(t.leftValue, `At the end of ${showDay(to)}`)} />
         </div>
       )}
 
-      {filters.theatreId ? <OneTheatre data={data} loading={loading} /> : <ByTheatre data={data} loading={loading || (!data && !error)} onOpen={(id) => go({ theatreId: id }, true)} />}
+      {filters.theatreId ? <OneTheatre key={filters.theatreId} theatreId={filters.theatreId} data={data} loading={loading} onChanged={load} /> : <ByTheatre data={data} loading={loading || (!data && !error)} onOpen={(id) => go({ theatreId: id }, true)} />}
 
       <p className="max-w-3xl text-xs text-faint">
-        Each day opens with the day before&apos;s closing, unless the manager typed another opening. What should be left is the opening and what was bought, less
-        what was sold and wasted. When the manager counts something else, the count is the closing and the difference shows as missing or extra. Wastage,
+        Each day opens with the day before&apos;s closing, unless the manager typed another opening. What should be left is the opening and what was received, less
+        what was sold, used and wasted. When the manager counts something else, the count is the closing and the difference shows as missing or extra. Wastage,
         missing stock and stock left are valued at what each item cost: all that was paid for it, over how many were bought.
       </p>
     </div>
@@ -157,6 +165,7 @@ function ByTheatre({ data, loading, onOpen }: { data: CanteenReport | null; load
             <th className={thRight}>Days saved</th>
             <th className={thRight}>Bought</th>
             <th className={thRight}>Sales</th>
+            <th className={`${thRight} whitespace-nowrap`}>Per head</th>
             <th className={thRight}>Wastage</th>
             <th className={thRight}>Missing</th>
             <th className={thRight}>Stock left</th>
@@ -165,7 +174,7 @@ function ByTheatre({ data, loading, onOpen }: { data: CanteenReport | null; load
         <tbody>
           {!data?.rows.length && (
             <tr>
-              <td colSpan={8} className="px-4 py-8 text-center text-sm text-faint">
+              <td colSpan={9} className="px-4 py-8 text-center text-sm text-faint">
                 {loading ? "Loading…" : "No theatres here. Clear a filter."}
               </td>
             </tr>
@@ -185,6 +194,7 @@ function ByTheatre({ data, loading, onOpen }: { data: CanteenReport | null; load
               <td className={tdRight}>{count(r.daysSaved)}</td>
               <td className={tdRight}>{rs(r.bought)}</td>
               <td className={tdRight}>{rs(r.sales)}</td>
+              <td className={tdRight}>{r.perHead === null ? "–" : rs(r.perHead)}</td>
               <td className={tdRight}>{rs(r.wastedValue)}</td>
               <td className={`${tdRight} ${r.missingValue ? "text-rose-600" : ""}`}>{rs(r.missingValue)}</td>
               <td className={`${tdRight} font-medium text-strong`}>{rs(r.leftValue)}</td>
@@ -199,6 +209,7 @@ function ByTheatre({ data, loading, onOpen }: { data: CanteenReport | null; load
               </td>
               <td className={tdRight}>{rs(t.bought)}</td>
               <td className={tdRight}>{rs(t.sales)}</td>
+              <td className={tdRight}>{t.perHead === null ? "–" : rs(t.perHead)}</td>
               <td className={tdRight}>{rs(t.wastedValue)}</td>
               <td className={tdRight}>{rs(t.missingValue)}</td>
               <td className={`${tdRight} font-semibold text-strong`}>{rs(t.leftValue)}</td>
@@ -210,21 +221,47 @@ function ByTheatre({ data, loading, onOpen }: { data: CanteenReport | null; load
   );
 }
 
-function OneTheatre({ data, loading }: { data: CanteenReport | null; loading: boolean }) {
+function OneTheatre({ theatreId, data, loading, onChanged }: { theatreId: string; data: CanteenReport | null; loading: boolean; onChanged: () => void }) {
+  // The item being changed, or "new".
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState("");
   if (!data) return <div className={`${card} px-4 py-8 text-center text-sm text-faint`}>{loading ? "Loading…" : ""}</div>;
-  const dates = [...new Set([...data.days.map((d) => d.date), ...data.purchases.map((p) => p.date)])].sort().reverse();
+  const nameOf = new Map(data.items.map((i) => [i.itemId, i]));
+  const canAdd = !data.theatres.find((t) => t.id === theatreId)?.removed;
+  const empty = !data.items.some((i) => !i.removed);
+
+  async function addUsual() {
+    setAdding(true);
+    setProblem("");
+    try {
+      await api("/api/canteen/standard", { method: "POST", body: { theatreId } });
+      onChanged();
+    } catch (e) {
+      setProblem(messageOf(e));
+    } finally {
+      setAdding(false);
+    }
+  }
+
   return (
     <>
+      <CanteenSheet data={data} />
+
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-strong">By item</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-strong">Items</h2>
+          {canAdd && !empty && <button onClick={() => setOpen("new")} className={secondary}>Add an item</button>}
+        </div>
+        {problem && <Notice tone="error">{problem}</Notice>}
         <div className={`${card} overflow-x-auto`}>
           <table className="w-full min-w-[900px]">
             <thead>
               <tr className="border-b border-line">
                 <th className={`${th} min-w-44`}>Item</th>
                 <th className={thRight}>Opening</th>
-                <th className={thRight}>Bought</th>
-                <th className={thRight}>Sold</th>
+                <th className={thRight}>Received</th>
+                <th className={thRight}>Sold or used</th>
                 <th className={thRight}>Wasted</th>
                 <th className={thRight}>Missing</th>
                 <th className={thRight}>Closing</th>
@@ -232,116 +269,100 @@ function OneTheatre({ data, loading }: { data: CanteenReport | null; loading: bo
                 <th className={thRight}>Sales ₹</th>
               </tr>
             </thead>
-            <tbody>
-              {!data.items.length && (
+            {!data.items.length && (
+              <tbody>
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-faint">
-                    No canteen items yet. The manager adds them on the phone, under the theatre&apos;s Canteen.
+                  <td colSpan={9} className="space-y-3 px-4 py-8 text-center text-sm text-faint">
+                    <p>No canteen items yet. Start with the usual list: popcorn, Coke, water, puffs and the raw material they use. You can change any of it after.</p>
+                    {canAdd && (
+                      <div className="flex justify-center gap-2">
+                        <button onClick={addUsual} disabled={adding} className={primary}>{adding ? "Adding…" : "Add the usual list"}</button>
+                        <button onClick={() => setOpen("new")} className={secondary}>Add one item</button>
+                      </div>
+                    )}
                   </td>
                 </tr>
-              )}
-              {data.items.map((i) => (
-                <tr key={i.itemId} className="border-b border-line last:border-0">
-                  <td className={td}>
-                    <span className="font-medium text-strong">{i.name}</span>
-                    {i.removed && <span className="text-faint"> (removed)</span>}
-                    <div className="text-xs text-faint">
-                      {i.unit}
-                      {i.price ? ` · sells at ${rs(i.price)}` : ""}
-                      {i.cost ? ` · cost ${rs(i.cost)}` : ""}
-                    </div>
-                  </td>
-                  <td className={tdRight}>{qty(i.opening)}</td>
-                  <td className={tdRight}>{qty(i.bought)}</td>
-                  <td className={tdRight}>{qty(i.sold)}</td>
-                  <td className={tdRight}>{qty(i.wasted)}</td>
-                  <td className={`${tdRight} ${i.missing ? "text-rose-600" : ""}`}>{qty(i.missing)}</td>
-                  <td className={`${tdRight} font-medium text-strong`}>{qty(i.closing)}</td>
-                  <td className={tdRight}>{rs(i.boughtAmount)}</td>
-                  <td className={tdRight}>{rs(i.sales)}</td>
-                </tr>
-              ))}
-            </tbody>
+              </tbody>
+            )}
+            {KINDS.map((k) => {
+              const items = data.items.filter((i) => i.kind === k.key);
+              if (!items.length) return null;
+              return (
+                <tbody key={k.key}>
+                  <tr className="border-b border-line bg-muted">
+                    <td colSpan={9} className="px-4 py-2 text-xs text-faint">
+                      <span className="font-semibold text-strong">{k.title}</span> · {k.hint}
+                    </td>
+                  </tr>
+                  {items.map((i) => {
+                    const from = i.madeFrom ? nameOf.get(i.madeFrom) : null;
+                    return (
+                      <tr key={i.itemId} className={openRow}>
+                        <td className={td}>
+                          {i.removed ? (
+                            <span className="font-medium text-strong">{i.name} <span className="font-normal text-faint">(removed)</span></span>
+                          ) : (
+                            <button onClick={() => setOpen(i.itemId)} className={`${openLink} text-left`}>{i.name}</button>
+                          )}
+                          <div className="text-xs text-faint">
+                            {[i.unit, i.price && `sells at ${rs(i.price)}`, i.cost && `cost ${rs(i.cost)}`, from && `${qty(i.makes)} from one of ${from.name} (${from.unit})`]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        </td>
+                        <td className={tdRight}>{qty(i.opening)}</td>
+                        <td className={tdRight}>{qty(i.bought)}</td>
+                        <td className={tdRight}>{qty(i.kind === "raw" ? i.used : i.sold)}</td>
+                        <td className={tdRight}>{qty(i.wasted)}</td>
+                        <td className={`${tdRight} ${i.missing ? "text-rose-600" : ""}`}>{qty(i.missing)}</td>
+                        <td className={`${tdRight} font-medium ${i.closing < 0 ? "!text-rose-600" : "!text-strong"}`}>{qty(i.closing)}</td>
+                        <td className={tdRight}>{rs(i.boughtAmount)}</td>
+                        <td className={tdRight}>{i.kind === "raw" ? "–" : rs(i.sales)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-strong">Day by day</h2>
-        {!dates.length && <div className={`${card} px-4 py-8 text-center text-sm text-faint`}>Nothing was saved or bought on these days.</div>}
-        {dates.map((date) => {
-          const rows = data.days.filter((d) => d.date === date);
-          const bought = data.purchases.filter((p) => p.date === date);
-          const notSaved = rows.length > 0 && rows.every((r) => !r.saved);
-          return (
-            <div key={date} className={`${card} overflow-x-auto`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
-                <span className="font-medium text-strong">{showDay(date)}</span>
-                <span className="text-xs text-faint">
-                  {notSaved ? "Stock not saved yet · " : ""}
-                  Bought {rs(bought.reduce((n, p) => n + p.amount, 0))} · Sales {rs(rows.reduce((n, r) => n + r.sales, 0))}
-                </span>
-              </div>
-              {rows.length > 0 && (
-                <table className="w-full min-w-[860px]">
-                  <thead>
-                    <tr className="border-b border-line">
-                      <th className={`${th} min-w-44`}>Item</th>
-                      <th className={thRight}>Opening</th>
-                      <th className={thRight}>Bought</th>
-                      <th className={thRight}>Sold</th>
-                      <th className={thRight}>Wasted</th>
-                      <th className={thRight}>Should be left</th>
-                      <th className={thRight}>Closing</th>
-                      <th className={thRight}>Sales ₹</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.itemId} className="border-b border-line last:border-0">
-                        <td className={td}>
-                          <span className="text-strong">{r.name}</span> <span className="text-xs text-faint">{r.unit}</span>
-                        </td>
-                        <td className={tdRight}>{qty(r.opening)}</td>
-                        <td className={tdRight}>{qty(r.bought)}</td>
-                        <td className={tdRight}>{qty(r.sold)}</td>
-                        <td className={tdRight}>{qty(r.wasted)}</td>
-                        <td className={tdRight}>{qty(r.expected)}</td>
-                        <td className={`${tdRight} font-medium text-strong`}>
-                          {qty(r.closing)}
-                          {r.difference !== 0 && (
-                            <div className={`text-xs ${r.difference < 0 ? "text-rose-600" : "text-emerald-700"}`}>
-                              {r.difference < 0 ? `${qty(-r.difference)} missing` : `${qty(r.difference)} extra`}
-                            </div>
-                          )}
-                        </td>
-                        <td className={tdRight}>{rs(r.sales)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {bought.length > 0 && (
-                <div className="border-t border-line px-4 py-2.5">
-                  <div className="mb-1 text-xs font-medium text-faint">Purchases</div>
-                  <ul className="space-y-1 text-sm">
-                    {bought.map((p) => (
-                      <li key={p.id} className="flex flex-wrap justify-between gap-x-4">
-                        <span className="text-body">
-                          <span className="font-medium text-strong">{p.item}</span> · {qty(p.qty)} {p.unit}
-                          {p.note && <span className="text-faint"> · {p.note}</span>}
-                          <span className="text-faint"> · by {p.enteredBy}</span>
-                        </span>
-                        <span className="tabular-nums text-strong">{rs(p.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </section>
+      {data.purchases.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-strong">Purchases</h2>
+          <div className={`${card} max-h-96 overflow-auto`}>
+            <table className="w-full min-w-[640px]">
+              <tbody>
+                {[...data.purchases].reverse().map((p) => (
+                  <tr key={p.id} className="border-b border-line last:border-0">
+                    <td className={`${td} whitespace-nowrap`}>{showDay(p.date)}</td>
+                    <td className={td}>
+                      <span className="font-medium text-strong">{p.item}</span> · {qty(p.qty)} {p.unit}
+                      {p.note && <span className="text-faint"> · {p.note}</span>}
+                    </td>
+                    <td className={`${td} text-faint`}>by {p.enteredBy}</td>
+                    <td className={`${tdRight} !text-strong`}>{p.amount ? rs(p.amount) : "No bill"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {open && (
+        <ItemDrawer
+          theatreId={theatreId}
+          item={open === "new" ? undefined : nameOf.get(open)}
+          raw={data.items.filter((i) => i.kind === "raw" && !i.removed)}
+          onClose={() => setOpen(null)}
+          onSaved={() => {
+            setOpen(null);
+            onChanged();
+          }}
+        />
+      )}
     </>
   );
 }

@@ -148,7 +148,7 @@ export default function ShowsPage({ searchParams }: { searchParams: Promise<{ st
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Metric label="Collected" value={rs(sum(rows, (s) => s.income))} />
+        <Metric main label="Collected" value={rs(sum(rows, (s) => s.income))} />
         <Metric
           label="Tickets"
           value={rs(sum(rows, (s) => s.ticketTotal))}

@@ -99,8 +99,27 @@ export type ShowStatus = "OPEN" | "SUBMITTED" | "APPROVED" | "SENT_BACK" | "DID_
 
 /** Tickets sold in one seat class. The admin sets the price, which includes GST. */
 export type TicketLine = { item: string; price: number | null; qty: number | null };
-/** What one show sold. canteen, parking and other are what each collected in all, in rupees, and online how much of everything was paid online. A 3D show's tickets all carry 18% GST. */
-export type ShowSales = { tickets: TicketLine[]; canteen: number; parking: number; other: number; online: number; is3d: boolean };
+/** The ways a show is paid other than in cash, as in the website's src/shared/lines.ts. They add up to what was paid online. */
+export const ONLINE = [
+  { key: "edc", title: "EDC (swiping machine)" },
+  { key: "viben", title: "Viben" },
+  { key: "zomato", title: "Zomato (District)" },
+  { key: "other", title: "Other purposes (online)" },
+] as const;
+export type OnlineKey = (typeof ONLINE)[number]["key"];
+export type OnlineBy = Record<OnlineKey, number>;
+/** What parks, in the order they're asked for, as in the website's src/shared/lines.ts. */
+export const VEHICLES = [
+  { key: "car", title: "Cars" },
+  { key: "auto", title: "Autos" },
+  { key: "bike", title: "Bikes" },
+  { key: "cycle", title: "Cycles" },
+] as const;
+export type VehicleKey = (typeof VEHICLES)[number]["key"];
+export type VehicleLine = { key: VehicleKey; rate: number; qty: number };
+export type ParkingRates = Record<VehicleKey, number>;
+/** What one show sold. vehicles is empty when parking was entered as one total. canteen, parking and other are what each collected in all, in rupees, and online how much of everything was paid online. A 3D show's tickets all carry 18% GST. */
+export type ShowSales = { tickets: TicketLine[]; canteen: number; parking: number; vehicles: VehicleLine[]; other: number; online: number; onlineBy: OnlineBy; is3d: boolean };
 /** The three single amounts, in the order they're asked for. */
 export const AMOUNTS = [
   { key: "canteen", title: "Canteen" },
@@ -192,6 +211,7 @@ export type CashBook = {
   date: string;
   today: string;
   cash: Cash;
+  onlineBy: OnlineBy;
   ticketTotal: number;
   canteenTotal: number;
   parkingTotal: number;
@@ -203,8 +223,15 @@ export type MoneyOutInput = { date: string; amount: number; kind: string; note: 
 
 /** What a canteen item is counted in, as in the website's src/shared/canteen.ts. */
 export const UNITS = ["pcs", "packets", "bottles", "cups", "plates", "kg", "litres", "boxes"] as const;
-/** An item on the canteen's list. price is what one sells for. */
-export type CanteenItemRef = { id: string; name: string; unit: string; price: number };
+/** The three kinds of canteen item, as in the website's src/shared/canteen.ts. */
+export const KINDS = [
+  { key: "stock", title: "Sold from stock", hint: "Cups, water, chips. What isn't sold is there tomorrow." },
+  { key: "fresh", title: "Fresh food", hint: "Puffs, samosa. What isn't sold today is dumped." },
+  { key: "raw", title: "Raw material", hint: "Maize, Coke box. It goes down by itself as things made from it are sold." },
+] as const;
+export type Kind = (typeof KINDS)[number]["key"];
+/** An item on the canteen's list. price is what one sells for. madeFrom is the raw item it's made from, and makes how many one of that makes. */
+export type CanteenItemRef = { id: string; name: string; unit: string; price: number; kind: Kind; madeFrom: string | null; makes: number };
 /** One item on one day of the canteen book. */
 export type CanteenItem = CanteenItemRef & {
   removed: boolean;
@@ -213,7 +240,11 @@ export type CanteenItem = CanteenItemRef & {
   opening: number;
   bought: number;
   boughtAmount: number;
+  /** What its purchases add up to. When there are any, received can't be typed. */
+  purchased: number;
   sold: number;
+  /** Raw material that went into what was sold. */
+  used: number;
   wasted: number;
   /** What should be left. */
   expected: number;
@@ -245,13 +276,14 @@ export type CanteenDay = {
   saved: { by: string; at: string } | null;
   items: CanteenItem[];
   purchases: CanteenPurchase[];
-  totals: { bought: number; sales: number };
+  /** audience is the tickets sold that day. */
+  totals: { bought: number; sales: number; audience: number; perHead: number | null };
 };
-export type ItemInput = { name: string; unit: string; price: number };
+export type ItemInput = { name: string; unit: string; price: number; kind?: Kind; madeFrom?: string | null; makes?: string };
 /** For an item on the list, or a new one. */
 export type PurchaseInput = { date: string; itemId?: string; newItem?: ItemInput; qty: string; amount: number; note: string };
 /** Typed numbers stay as text. An empty opening is the day before's closing, and an empty closing what should be left. */
-export type StockInput = { itemId: string; opening: string; sold: string; wasted: string; closing: string };
+export type StockInput = { itemId: string; opening: string; received: string; sold: string; wasted: string; closing: string };
 
 export type DayView = {
   date: string;
@@ -361,9 +393,11 @@ export type EntryInput = {
   is3d?: boolean;
   canteen?: number;
   parking?: number;
+  /** How many of each parked. With any, the server works parking out at the theatre's rates. */
+  vehicles?: Record<VehicleKey, number>;
   other?: number;
-  /** How much of all this was paid online. */
-  online?: number;
+  /** How much of all this was paid online, and where it came in. */
+  onlineBy?: OnlineBy;
 };
 
 export const api = {
@@ -377,7 +411,7 @@ export const api = {
   day: (theatreId: string, date: string) => request<DayView>(`/theatres/${theatreId}/day?date=${date}`),
   /** The seat classes a new show of this movie starts with, at the admin's prices. */
   tickets: (theatreId: string, movieId: string) =>
-    request<{ tickets: TicketLine[] }>(`/theatres/${theatreId}/tickets?movieId=${encodeURIComponent(movieId)}`),
+    request<{ tickets: TicketLine[]; parking: ParkingRates }>(`/theatres/${theatreId}/tickets?movieId=${encodeURIComponent(movieId)}`),
   saveEntry: (theatreId: string, input: EntryInput) => request<{ ok: true }>(`/theatres/${theatreId}/entries`, send("PUT", input)),
   /** Clears a show, such as one entered under the wrong movie. */
   removeEntry: (theatreId: string, input: { movieId: string; date: string; screenId: string; slotKey: string }) =>
@@ -396,6 +430,8 @@ export const api = {
   saveCanteen: (theatreId: string, date: string, items: StockInput[]) =>
     request<{ ok: true }>(`/theatres/${theatreId}/canteen`, send("PUT", { date, items })),
   addCanteenItem: (theatreId: string, input: ItemInput) => request<{ id: string }>(`/theatres/${theatreId}/canteen/items`, send("POST", input)),
+  /** Gives the canteen the usual list. */
+  addStandardItems: (theatreId: string) => request<{ added: number }>(`/theatres/${theatreId}/canteen/standard`, send("POST", {})),
   editCanteenItem: (theatreId: string, id: string, input: ItemInput) =>
     request<{ ok: true }>(`/theatres/${theatreId}/canteen/items/${id}`, send("PUT", input)),
   removeCanteenItem: (theatreId: string, id: string) => request<{ ok: true }>(`/theatres/${theatreId}/canteen/items/${id}`, send("DELETE", {})),

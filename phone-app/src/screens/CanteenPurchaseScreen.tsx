@@ -1,10 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useLayoutEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { api, type PurchaseInput } from "../api";
-import { cleanQty, cleanRupees, Field, formStyles, UnitChooser } from "../components/CanteenFields";
+import { cleanQty, cleanRupees, Field, formStyles, Radio, UnitChooser } from "../components/CanteenFields";
 import { Button, Row, Section } from "../components/ui";
-import { fromDay, inr, longDate } from "../format";
+import { fromDay, inr, longDate, typedRupees } from "../format";
 import { useT } from "../i18n";
 import type { ScreenProps } from "../navigation";
 import { colors, space, type } from "../theme";
@@ -20,7 +19,7 @@ export default function CanteenPurchaseScreen({ navigation, route }: ScreenProps
   const [newUnit, setNewUnit] = useState("pcs");
   const [newPrice, setNewPrice] = useState("");
   const [many, setMany] = useState(purchase ? String(purchase.qty) : "");
-  const [amount, setAmount] = useState(purchase ? String(purchase.amount) : "");
+  const [amount, setAmount] = useState(purchase?.amount ? String(purchase.amount) : "");
   const [note, setNote] = useState(purchase?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,10 +55,8 @@ export default function CanteenPurchaseScreen({ navigation, route }: ScreenProps
     : itemId === NEW && !newName.trim()
       ? "Type the new item's name."
       : !Number(many)
-        ? "Type how many were bought."
-        : !Number(amount)
-          ? "Type what was paid."
-          : null;
+        ? "Type how many came."
+        : null;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -86,7 +83,7 @@ export default function CanteenPurchaseScreen({ navigation, route }: ScreenProps
             <UnitChooser value={newUnit} onChange={setNewUnit} />
             <Field
               label={`${t("Selling price for one")} ₹`}
-              value={newPrice}
+              value={typedRupees(newPrice)}
               onChangeText={(v) => setNewPrice(cleanRupees(v))}
               keyboardType="number-pad"
               inputMode="numeric"
@@ -104,8 +101,8 @@ export default function CanteenPurchaseScreen({ navigation, route }: ScreenProps
           placeholder="0"
         />
         <Field
-          label={`${t("Price paid for all")} ₹`}
-          value={amount}
+          label={`${t("Price paid for all")} ₹ (empty if there's no bill)`}
+          value={typedRupees(amount)}
           onChangeText={(v) => setAmount(cleanRupees(v))}
           keyboardType="number-pad"
           inputMode="numeric"
@@ -142,5 +139,3 @@ export default function CanteenPurchaseScreen({ navigation, route }: ScreenProps
     </KeyboardAvoidingView>
   );
 }
-
-const Radio = ({ on }: { on: boolean }) => <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={20} color={on ? colors.accent : colors.lineStrong} />;

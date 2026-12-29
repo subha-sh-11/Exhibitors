@@ -9,7 +9,7 @@ import Drawer from "@/frontend/common/Drawer";
 import { clock, count, rs } from "@/frontend/common/format";
 import { field, Notice, primary, secondary } from "@/frontend/common/ui";
 import ShowEntryForm from "@/frontend/shows/ShowEntryForm";
-import { NOTHING_SOLD, type ShowSales, type TicketLine } from "@/shared/lines";
+import { NOTHING_SOLD, type ParkingRates, type ShowSales, type TicketLine } from "@/shared/lines";
 
 // One theatre on one day of a movie, opened from the movie's daily report: each show time,
 // what was entered for it, and what the day's money comes to.
@@ -38,7 +38,7 @@ const keyOf = (s: { screenId: string; slotKey: string }) => `${s.screenId}|${s.s
 /** "2026-12-19" as 19 Dec 2026. */
 const fullDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const salesOf = (s: Show): ShowSales => ({ tickets: s.tickets, canteen: s.canteen, parking: s.parking, other: s.other, online: s.online, is3d: s.is3d, mc: s.mc });
+const salesOf = (s: Show): ShowSales => ({ tickets: s.tickets, canteen: s.canteen, parking: s.parking, vehicles: s.vehicles, other: s.other, online: s.online, onlineBy: s.onlineBy, is3d: s.is3d, mc: s.mc });
 /** A new show starts at the theatre's prices, with nothing sold yet. */
 const fresh = (tickets: TicketLine[], mc: number): ShowSales => ({ ...NOTHING_SOLD, tickets, mc });
 /** What was entered, with the theatre's other seat classes after it. */
@@ -254,6 +254,7 @@ export default function TheatreDayDrawer({
                               key={key}
                               initial={entered ? correcting(s, view.starting) : fresh(view.starting, view.mc)}
                               seats={s.seats}
+                              rates={view.parkingRates}
                               busy={busy}
                               entered={entered}
                               onSave={async (sales) => (await send(s, sales)) && setEditing(null)}
@@ -291,6 +292,7 @@ export default function TheatreDayDrawer({
               }}
               starting={view.starting}
               mc={view.mc}
+              rates={view.parkingRates}
               busy={busy}
               onSave={async (x, body) => {
                 const slotKey = `extra-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -339,6 +341,7 @@ function AddShow({
   setExtra,
   starting,
   mc,
+  rates,
   busy,
   onSave,
 }: {
@@ -347,6 +350,7 @@ function AddShow({
   setExtra: (x: { screenId: string; name: string; time: string; ready: boolean } | null) => void;
   starting: TicketLine[];
   mc: number;
+  rates: ParkingRates;
   busy: boolean;
   onSave: (x: { screenId: string; name: string; time: string }, body: object) => void;
 }) {
@@ -368,6 +372,7 @@ function AddShow({
         <ShowEntryForm
           initial={fresh(starting, mc)}
           seats={screen?.seats ?? 0}
+          rates={rates}
           busy={busy}
           entered={false}
           onSave={(sales) => onSave(extra, sales)}

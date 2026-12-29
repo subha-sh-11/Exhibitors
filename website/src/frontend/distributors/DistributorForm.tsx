@@ -25,6 +25,7 @@ export default function DistributorForm({
     pan: d?.pan ?? "",
     note: d?.note ?? "",
   });
+  const [national, setNational] = useState(d?.national ?? false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const input = (key: keyof typeof form, text: string, max: number, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -40,7 +41,7 @@ export default function DistributorForm({
     try {
       const out = await api<{ distributor: Distributor }>(d ? `/api/distributors/${d.id}` : "/api/distributors", {
         method: d ? "PATCH" : "POST",
-        body: form,
+        body: { ...form, national },
       });
       onSaved(out.distributor);
     } catch (err) {
@@ -61,6 +62,10 @@ export default function DistributorForm({
         {input("pan", "PAN (filled from the GSTIN)", 20)}
         {input("note", "Note", 500)}
       </div>
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-body">
+        <input type="checkbox" className="accent-brand-600" checked={national} onChange={(e) => setNational(e.target.checked)} />
+        A national distributor, releasing across India. Some rules on the Terms page are only for these.
+      </label>
       {problem && <Notice tone="error">{problem}</Notice>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !form.name.trim()} className={primary}>{busy ? "Saving…" : d ? "Save distributor" : "Add distributor"}</button>

@@ -1,12 +1,13 @@
 import ExcelJS from "exceljs";
-import { VIEW_TITLE, type View } from "@/shared/reports";
+import { INDIAN_COUNT, INDIAN_MONEY } from "@/shared/indian-numbers";
+import { ONLINE_IN, VIEW_TITLE, type View } from "@/shared/reports";
 import type { EveryView, ReportRow } from "./sums";
 
 // The report as an Excel file: a sheet each for states, regions, theatres and movies, on the same days and filters.
 // Totals are formulas, so a number corrected by hand carries through.
 
-const MONEY = '#,##0.00;[Red]-#,##0.00;"-"';
-const COUNT = '#,##0;[Red]-#,##0;"-"';
+const MONEY = INDIAN_MONEY;
+const COUNT = INDIAN_COUNT;
 const FILL = { head: "FFB4C6E7", total: "FFFFF2CC" };
 const EDGE = { style: "thin", color: { argb: "FFBFBFBF" } } as const;
 
@@ -49,7 +50,8 @@ function columnsFor(view: View): Column[] {
     amount("Other income", (r) => r.other),
     formula("Total collected", (c) => `${c("Ticket gross")}+${c("Canteen")}+${c("Parking")}+${c("Other income")}`, (r) => r.collected, 17),
     formula("All GST", (c) => `${c("Ticket GST")}+${c("Canteen GST 5%")}+${c("Parking GST 18%")}`, (r) => r.gst),
-    amount("Paid online", (r) => r.online),
+    ...ONLINE_IN.map(([title, key]) => amount(title, (r) => r[key])),
+    formula("Paid online", (c) => ONLINE_IN.map(([title]) => c(title)).join("+"), (r) => r.online, 15),
     formula("Cash", (c) => `${c("Total collected")}-${c("Paid online")}`, (r) => r.cash),
     counted("Not approved yet", (r) => r.waiting, 12),
   ];

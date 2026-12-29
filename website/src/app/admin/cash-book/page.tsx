@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { CashBookRow } from "@/backend/cash-book/book";
 import { useApi } from "@/frontend/common/api";
 import { rs } from "@/frontend/common/format";
-import { card, field, Metric, Notice, openLink, openRow, PageHead, td, tdRight, th, thRight } from "@/frontend/common/ui";
+import { card, field, Metric, Notice, openLink, openRow, PageHead, quietZero, td, tdRight, th, thRight } from "@/frontend/common/ui";
 import { round2 } from "@/shared/money";
 import { REGIONS } from "@/shared/regions";
 
@@ -36,7 +36,7 @@ export default function CashBooksPage() {
           <Metric label="Opening cash today" value={total("opening")} hint="Yesterday's closing" />
           <Metric label="Cash in today" value={total("cashIn")} hint="From today's shows" />
           <Metric label="Money out today" value={total("moneyOut")} />
-          <Metric label="Cash now" value={total("closing")} />
+          <Metric main label="Cash now" value={total("closing")} />
         </div>
       )}
 
@@ -67,11 +67,11 @@ export default function CashBooksPage() {
                   <Link href={`/admin/cash-book/${b.id}`} className={openLink}>{b.name}</Link>
                   <div className="text-xs text-faint">{[...new Set([b.place, b.region].filter(Boolean))].join(", ")}</div>
                 </td>
-                <td className={tdRight}>{rs(b.opening)}</td>
-                <td className={tdRight}>{rs(b.cashIn)}</td>
-                <td className={tdRight}>{rs(b.moneyOut)}</td>
+                <td className={`${tdRight} ${quietZero(b.opening)}`}>{rs(b.opening)}</td>
+                <td className={`${tdRight} ${quietZero(b.cashIn)}`}>{rs(b.cashIn)}</td>
+                <td className={`${tdRight} ${quietZero(b.moneyOut)}`}>{rs(b.moneyOut)}</td>
                 <td className={`${tdRight} font-semibold ${b.closing < 0 ? "!text-rose-600" : "text-strong"}`}>{rs(b.closing)}</td>
-                <td className={tdRight}>{rs(b.online)}</td>
+                <td className={`${tdRight} ${quietZero(b.online)}`}>{rs(b.online)}</td>
                 <td className={td}>{b.closedToday ? "Day closed" : <span className="text-faint">Still open</span>}</td>
               </tr>
             ))}

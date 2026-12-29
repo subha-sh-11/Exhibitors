@@ -16,6 +16,8 @@ export type Distributor = {
   gstin: string;
   pan: string;
   note: string;
+  /** Releases across India, which some sharing rules ask about. */
+  national: boolean;
   /** Switched off: still listed, shown as not in use. */
   active: boolean;
   /** Deleted: out of the lists, and can be brought back. */
@@ -23,7 +25,7 @@ export type Distributor = {
 };
 
 const FIELDS = "id, name, contact, phone, email, area, gstin, pan, note, active";
-const COLUMNS = `${FIELDS}, removed_at IS NOT NULL AS removed`;
+const COLUMNS = `${FIELDS}, is_national AS national, removed_at IS NOT NULL AS removed`;
 
 export async function listDistributors(): Promise<Distributor[]> {
   return query<Distributor>(`SELECT ${COLUMNS} FROM exhibitor_distributors WHERE removed_at IS NULL ORDER BY active DESC, lower(name)`);
@@ -69,16 +71,17 @@ export async function saveDistributor(id: string | null, body: Record<string, un
   }
   if (gstin && gstin.slice(2, 12) !== pan) throw new Problem("The PAN doesn't match the one inside the GSTIN.");
   const active = typeof body.active === "boolean" ? body.active : (before?.active ?? true);
+  const national = typeof body.national === "boolean" ? body.national : (before?.national ?? false);
   const key = id ?? "dist-" + crypto.randomBytes(5).toString("hex");
   const values = [
-    key, name, pick("contact", 80), pick("phone", 30), pick("email", 120), pick("area", 80), gstin, pan, pick("note", 500), active,
+    key, name, pick("contact", 80), pick("phone", 30), pick("email", 120), pick("area", 80), gstin, pan, pick("note", 500), active, national,
   ];
   await changeMoney(async (client) => {
     await checkName(client, name, key);
     await client.query(
       id
-        ? `UPDATE exhibitor_distributors SET name=$2, contact=$3, phone=$4, email=$5, area=$6, gstin=$7, pan=$8, note=$9, active=$10 WHERE id=$1`
-        : `INSERT INTO exhibitor_distributors (${FIELDS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        ? `UPDATE exhibitor_distributors SET name=$2, contact=$3, phone=$4, email=$5, area=$6, gstin=$7, pan=$8, note=$9, active=$10, is_national=$11 WHERE id=$1`
+        : `INSERT INTO exhibitor_distributors (${FIELDS}, is_national) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       values
     );
   });

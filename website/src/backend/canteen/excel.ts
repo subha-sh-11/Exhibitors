@@ -1,10 +1,13 @@
 import ExcelJS from "exceljs";
+import { INDIAN_MONEY } from "@/shared/indian-numbers";
+import { KINDS } from "@/shared/canteen";
 import type { CanteenReport } from "./report";
+import { addSheetTabs } from "./sheet";
 
-// The canteen book as an Excel file: by theatre, by item, every item's day, and every purchase.
+// The canteen book as an Excel file. One theatre starts with its canteen sheet (sheet.ts). Then by theatre, by item, every item's day, and every purchase.
 // Worked-out cells are formulas, so a number corrected by hand carries through.
 
-const MONEY = '#,##0.00;[Red]-#,##0.00;"-"';
+const MONEY = INDIAN_MONEY;
 const QTY = '#,##0.##;[Red]-#,##0.##;"-"';
 const FILL = { head: "FFB4C6E7", total: "FFFFF2CC" };
 const EDGE = { style: "thin", color: { argb: "FFBFBFBF" } } as const;
@@ -79,6 +82,8 @@ export async function canteenExcel(data: CanteenReport): Promise<ArrayBuffer> {
   const atCost = "Wastage, missing stock and stock left are at what each item cost: all that was paid for it, over how many were bought.";
   const nameOf = new Map(data.rows.map((t) => [t.id, t.name]));
 
+  if (ask.theatreId) addSheetTabs(book, data, data.rows[0]?.name ?? "Canteen");
+
   type T = CanteenReport["rows"][number];
   sheet<T>(
     book,
@@ -93,6 +98,8 @@ export async function canteenExcel(data: CanteenReport): Promise<ArrayBuffer> {
       qty("Days saved", (r) => r.daysSaved),
       money("Bought ₹", (r) => r.bought),
       money("Sales ₹", (r) => r.sales),
+      qty("Audience", (r) => r.audience),
+      money("Per head ₹", (r) => r.perHead ?? 0, false, 12),
       money("Wastage ₹", (r) => r.wastedValue),
       money("Missing ₹", (r) => r.missingValue),
       money("Stock left ₹", (r) => r.leftValue),
@@ -110,10 +117,12 @@ export async function canteenExcel(data: CanteenReport): Promise<ArrayBuffer> {
     [
       text("Theatre", 24, (r) => nameOf.get(r.theatreId) ?? ""),
       text("Item", 22, (r) => r.name + (r.removed ? " (removed)" : "")),
+      text("Kind", 16, (r) => KINDS.find((k) => k.key === r.kind)?.title ?? ""),
       text("Unit", 9, (r) => r.unit),
       qty("Opening", (r) => r.opening),
-      qty("Bought", (r) => r.bought),
+      qty("Received", (r) => r.bought),
       qty("Sold", (r) => r.sold),
+      qty("Used", (r) => r.used),
       qty("Wasted", (r) => r.wasted),
       qty("Missing", (r) => r.missing),
       qty("Closing", (r) => r.closing),
@@ -132,17 +141,18 @@ export async function canteenExcel(data: CanteenReport): Promise<ArrayBuffer> {
     book,
     "Stock by day",
     `Canteen stock by day, ${days}`,
-    "Should be left is the opening and what was bought, less what was sold and wasted. Counted is filled only when the count was different.",
+    "Should be left is the opening and what was received, less what was sold, used and wasted. Used is raw material that went into what was sold. Counted is filled only when the count was different.",
     [
       text("Date", 12, (r) => show(r.date)),
       text("Theatre", 24, (r) => r.theatre),
       text("Item", 22, (r) => r.name),
       text("Unit", 9, (r) => r.unit),
       qty("Opening", (r) => r.opening),
-      qty("Bought", (r) => r.bought),
+      qty("Received", (r) => r.bought),
       qty("Sold", (r) => r.sold),
+      qty("Used", (r) => r.used),
       qty("Wasted", (r) => r.wasted),
-      formula("Should be left", QTY, (c) => `${c("Opening")}+${c("Bought")}-${c("Sold")}-${c("Wasted")}`, (r) => r.expected),
+      formula("Should be left", QTY, (c) => `${c("Opening")}+${c("Received")}-${c("Sold")}-${c("Used")}-${c("Wasted")}`, (r) => r.expected),
       { head: "Counted", width: 11, format: QTY, value: (r) => r.counted },
       formula("Difference", QTY, (c) => `IF(${c("Counted")}="",0,${c("Counted")}-${c("Should be left")})`, (r) => r.difference),
       formula("Closing", QTY, (c) => `IF(${c("Counted")}="",${c("Should be left")},${c("Counted")})`, (r) => r.closing),
@@ -159,7 +169,7 @@ export async function canteenExcel(data: CanteenReport): Promise<ArrayBuffer> {
     book,
     "Purchases",
     `Canteen purchases, ${days}`,
-    "Rate is what was paid, over how many.",
+    "Rate is what was paid, over how many. Nothing paid means it came without a bill.",
     [
       text("Date", 12, (r) => show(r.date)),
       text("Theatre", 24, (r) => r.theatre),

@@ -11,7 +11,6 @@ const themeScript = `
   try {
     var t = localStorage.getItem('svf.theme') || 'light';
     document.documentElement.setAttribute('data-theme', t);
-    document.documentElement.setAttribute('data-accent', 'amber');
   } catch (e) {}               
 })();
 `;
@@ -22,7 +21,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {       
   return (
-    <html lang="en" data-theme="light" data-accent="amber">
+    // The script below sets light or dark before React starts, so data-theme is meant to differ.
+    <html lang="en" data-theme="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

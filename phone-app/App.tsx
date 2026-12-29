@@ -32,7 +32,7 @@ import ScreenShowsScreen from "./src/screens/ScreenShowsScreen";
 import ShowEntryScreen from "./src/screens/ShowEntryScreen";
 import TheatreScreen from "./src/screens/TheatreScreen";
 import TodayScreen from "./src/screens/TodayScreen";
-import { colors, font, hairline } from "./src/theme";
+import { colors, font } from "./src/theme";
 import { useAppUpdates } from "./src/useAppUpdates";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -71,6 +71,9 @@ const TAB_ICONS: Record<keyof TabParamList, [IconName, IconName]> = {
   ProfileTab: ["person-circle-outline", "person-circle"],
 };
 
+const tabPill = { width: 60, height: 32, borderRadius: 16, alignItems: "center" as const, justifyContent: "center" as const };
+const tabPillOn = { backgroundColor: "#FFFFFF" };
+
 function Tabs() {
   const t = useT();
   return (
@@ -78,18 +81,24 @@ function Tabs() {
       screenOptions={({ route }) => ({
         // Each tab draws its own header (date + large title + avatar).
         headerShown: false,
-        tabBarActiveTintColor: colors.accentText,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: { fontFamily: font, fontSize: 11, fontWeight: "600", marginBottom: Platform.OS === "web" ? 6 : 0 },
+        // A solid blue bar: the tab you're on sits in a white pill, so it's plain where you are.
+        tabBarActiveTintColor: "#FFFFFF",
+        tabBarInactiveTintColor: "rgba(255,255,255,0.78)",
+        tabBarLabelStyle: { fontFamily: font, fontSize: 12, fontWeight: "700", marginTop: 2, marginBottom: Platform.OS === "web" ? 8 : 0 },
+        tabBarIconStyle: { width: 60, height: 32 },
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.separator,
-          borderTopWidth: hairline,
+          backgroundColor: colors.accent,
+          borderTopWidth: 0,
+          paddingTop: 8,
+          boxShadow: "0px -4px 16px rgba(26,34,48,0.18)",
           // Phones size the bar around the home indicator; the web preview needs room for labels.
-          ...(Platform.OS === "web" ? { height: 62 } : {}),
+          ...(Platform.OS === "web" ? { height: 76 } : {}),
         },
-        tabBarIcon: ({ focused, color, size }) => (
-          <Ionicons name={TAB_ICONS[route.name][focused ? 1 : 0]} size={size - 2} color={color} />
+        tabBarBadgeStyle: { backgroundColor: colors.danger, borderWidth: 2, borderColor: colors.accent, fontWeight: "700", marginLeft: 14, marginTop: -6 },
+        tabBarIcon: ({ focused }) => (
+          <View style={[tabPill, focused && tabPillOn]}>
+            <Ionicons name={TAB_ICONS[route.name][focused ? 1 : 0]} size={22} color={focused ? colors.accent : "rgba(255,255,255,0.85)"} />
+          </View>
         ),
       })}
     >

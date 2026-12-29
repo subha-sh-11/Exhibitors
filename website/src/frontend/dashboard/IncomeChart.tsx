@@ -37,7 +37,7 @@ export default function IncomeChart({ days }: { days: DayIncome[] }) {
   return (
     <section className={`${card} p-5`} aria-label="Collected by day">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-strong">Collected by day</h3>
+        <h3 className="border-l-4 border-brand-600 pl-2.5 text-sm font-semibold text-brand-700">Collected by day</h3>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-body">
           {PARTS.map((p) => (
             <span key={p.key} className="flex items-center gap-1.5">

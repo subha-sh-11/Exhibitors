@@ -15,15 +15,37 @@ export type TicketLine = { item: string; price: number | null; qty: number | nul
 export type ShowSales = {
   tickets: TicketLine[];
   canteen: number;
+  /** With vehicles, what they add up to. */
   parking: number;
+  /** What was parked. Empty when parking was entered as one total. */
+  vehicles: VehicleLine[];
   other: number;
   /** The part of all this that was paid online, in whole rupees. The rest is cash. */
   online: number;
+  /** Where that came in. The four add up to online. */
+  onlineBy: OnlineBy;
   /** Every ticket to a 3D show carries 18% GST. */
   is3d: boolean;
   /** The maintenance charge in each ticket's price, kept from when the show was entered. */
   mc: number;
 };
+/** What parks, in the order of the parking sheet, with the rates it uses. The phone app has the same list, in src/api.ts. */
+export const VEHICLES = [
+  { key: "car", title: "Cars", rate: 30 },
+  { key: "auto", title: "Autos", rate: 30 },
+  { key: "bike", title: "Bikes", rate: 20 },
+  { key: "cycle", title: "Cycles", rate: 10 },
+] as const;
+export type VehicleKey = (typeof VEHICLES)[number]["key"];
+/** How many of one kind parked for a show, and the rate charged that day. */
+export type VehicleLine = { key: VehicleKey; rate: number; qty: number };
+/** What a theatre charges to park, in whole rupees. */
+export type ParkingRates = Record<VehicleKey, number>;
+export const USUAL_PARKING = Object.fromEntries(VEHICLES.map((v) => [v.key, v.rate])) as ParkingRates;
+export const parkingOf = (lines: VehicleLine[]) => lines.reduce((n, l) => n + l.rate * l.qty, 0);
+/** The rates to charge a show at: those it was entered with, else the theatre's. */
+export const ratesFor = (rates: ParkingRates, entered: VehicleLine[]): ParkingRates => ({ ...rates, ...Object.fromEntries(entered.map((l) => [l.key, l.rate])) });
+
 /** income is everything collected, GST still in it. ticketNett is what the distributor's share is worked out on. */
 export type ShowTotals = {
   ticketTotal: number;
@@ -35,7 +57,20 @@ export type ShowTotals = {
   income: number;
 };
 
-export const NOTHING_SOLD: ShowSales = { tickets: [], canteen: 0, parking: 0, other: 0, online: 0, is3d: false, mc: 0 };
+/** The ways a show is paid other than in cash, in the order they're asked for. The phone app has the same list, in src/api.ts. */
+export const ONLINE = [
+  { key: "edc", title: "EDC (swiping machine)" },
+  { key: "viben", title: "Viben" },
+  { key: "zomato", title: "Zomato (District)" },
+  { key: "other", title: "Other purposes (online)" },
+] as const;
+export type OnlineKey = (typeof ONLINE)[number]["key"];
+export type OnlineBy = Record<OnlineKey, number>;
+/** The total with what's known of it. Shows from before it was split have only a total, which counts as other. */
+export const onlineByOf = (total: number, edc: number, viben: number, zomato: number): OnlineBy => ({ edc, viben, zomato, other: round2(total - edc - viben - zomato) });
+export const NO_ONLINE: OnlineBy = { edc: 0, viben: 0, zomato: 0, other: 0 };
+
+export const NOTHING_SOLD: ShowSales = { tickets: [], canteen: 0, parking: 0, vehicles: [], other: 0, online: 0, onlineBy: NO_ONLINE, is3d: false, mc: 0 };
 
 /** The three single amounts, in the order they're asked for. */
 export const AMOUNTS = [
@@ -150,11 +185,59 @@ export function readAmount(input: unknown, what: string): Result<number> {
   return { ok: true, value: n };
 }
 
-/** How much of what a show collected was paid online. */
-export function readOnline(input: unknown, collected: number): Result<number> {
-  const amount = readAmount(input, "Paid online");
-  if (amount.ok && amount.value > collected) return fail("Paid online can't be more than the show collected.");
-  return amount;
+/**
+ * Parking: { vehicles: { car, auto, bike, cycle } } is how many of each, charged at the rates. With none counted, such as
+ * from an older phone app, parking is one total.
+ */
+export function readParking(body: { vehicles?: unknown; parking?: unknown }, rates: ParkingRates): Result<Pick<ShowSales, "parking" | "vehicles">> {
+  // The website sends the lines it was given back, and the phone app how many of each.
+  const given = Array.isArray(body.vehicles) ? Object.fromEntries((body.vehicles as Partial<VehicleLine>[]).map((l) => [l?.key, l?.qty])) : body.vehicles;
+  const sent = given && typeof given === "object" ? (given as Record<string, unknown>) : {};
+  const vehicles: VehicleLine[] = [];
+  for (const { key, title } of VEHICLES) {
+    const qty = num(sent[key]) ?? 0;
+    if (!Number.isInteger(qty) || qty < 0) return fail(`${title} parked must be a whole number, 0 or more.`);
+    if (qty > MAX_COUNT) return fail(`${title} parked looks too high. Check it.`);
+    if (qty) vehicles.push({ key, rate: rates[key], qty });
+  }
+  const parking = readAmount(vehicles.length ? parkingOf(vehicles) : body.parking, "Parking");
+  return parking.ok ? { ok: true, value: { parking: parking.value, vehicles } } : parking;
+}
+
+/** A theatre's parking rates, as the admin types them. One left empty is free. */
+export function readParkingRates(input: unknown): Result<ParkingRates> {
+  const sent = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const out = { ...USUAL_PARKING };
+  for (const { key, title } of VEHICLES) {
+    const rate = num(sent[key]) ?? 0;
+    if (!Number.isInteger(rate) || rate < 0 || rate > 10000) return fail(`The parking rate for ${title.toLowerCase()} must be whole rupees, such as 30.`);
+    out[key] = rate;
+  }
+  return { ok: true, value: out };
+}
+
+type Online = Pick<ShowSales, "online" | "onlineBy">;
+/**
+ * How much of what a show collected was paid online, and where it came in. An older phone app sends only
+ * the total, or nothing: what was saved then stays if it still fits, and any other total counts as other.
+ */
+export function readOnline(body: { onlineBy?: unknown; online?: unknown }, kept: Online, collected: number): Result<Online> {
+  const over = "Paid online can't be more than the show collected.";
+  if (body.onlineBy && typeof body.onlineBy === "object") {
+    const sent = body.onlineBy as Record<string, unknown>;
+    const onlineBy = { ...NO_ONLINE };
+    for (const { key, title } of ONLINE) {
+      const amount = readAmount(sent[key], title);
+      if (!amount.ok) return amount;
+      onlineBy[key] = amount.value;
+    }
+    const online = ONLINE.reduce((n, o) => n + onlineBy[o.key], 0);
+    return online > collected ? fail(over) : { ok: true, value: { online, onlineBy } };
+  }
+  const total = readAmount(body.online ?? Math.min(kept.online, Math.floor(collected)), "Paid online");
+  if (!total.ok) return total;
+  if (total.value > collected) return fail(over);
+  return { ok: true, value: { online: total.value, onlineBy: total.value === kept.online ? kept.onlineBy : { ...NO_ONLINE, other: total.value } } };
 }
 
 /** The admin's ticket prices for a theatre or a movie. */
