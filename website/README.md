@@ -126,6 +126,9 @@ the top of Today on the phone. A show an admin enters waits for approval too.
 The roles are in `src/shared/roles.ts`. Every route but signing in starts with `requireAdmin`, or with `phoneUser` for
 the phone app. A removed person is signed out at their next click, and so is anyone whose password is changed.
 
+Five wrong passwords in a row make an admin or a manager wait 10 minutes, on the website and the phone app. A new password
+ends the wait. The owner's own sign-in in `.env.local` has no limit, so nobody can lock them out: give it a long password.
+
 A database from when there were five roles is moved over when the website starts: representatives become managers and
 keep their theatres, username and password. The old website manager, accountant and view-only sign-ins are removed.
 

@@ -3,6 +3,7 @@ import { recordLogin } from "@/backend/access/login-history";
 import { isManagerSignIn } from "@/backend/access/phone";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signInReady, signSession, USER_SESSION_COOKIE } from "@/backend/access/session";
 import { checkSignIn } from "@/backend/access/sign-in";
+import { answerWith } from "@/backend/http";
 
 const HOME = "/admin/dashboard";
 const cookieOpts = {
@@ -22,7 +23,9 @@ async function welcome(req: Request, email: string, owner: boolean) {
   return res;
 }
 
-export async function POST(req: Request) {
+export const POST = (req: Request) => answerWith(() => signIn(req));
+
+async function signIn(req: Request) {
   if (!signInReady) {
     return NextResponse.json({ error: "Set ADMIN_PASSWORD and AUTH_SECRET first (see the README)." }, { status: 503 });
   }
