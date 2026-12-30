@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { pool } from "./pool";
 import { addCompanyTerms } from "@/backend/sharing/company-terms";
+import { addCompanySeats } from "./company-seats";
 import { addCompanyTheatres } from "./company-theatres";
 import { TABLES } from "./tables";
 
@@ -8,7 +9,7 @@ import { TABLES } from "./tables";
 
 let ready: Promise<void> | null = null;
 
-/** Makes sure the tables exist, and the company's theatres and starting terms are in. Runs once per server; a lock keeps two servers from racing. */
+/** Makes sure the tables exist, and the company's theatres, their seats and starting terms are in. Runs once per server; a lock keeps two servers from racing. */
 export function ensureTables(): Promise<void> {
   ready ??= (async () => {
     const client = await pool.connect();
@@ -17,6 +18,7 @@ export function ensureTables(): Promise<void> {
       await client.query("SELECT pg_advisory_xact_lock(724011)");
       await client.query(TABLES);
       await addCompanyTheatres(client);
+      await addCompanySeats(client);
       await addCompanyTerms(client);
       await client.query("COMMIT");
     } catch (e) {

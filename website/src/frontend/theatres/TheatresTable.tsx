@@ -104,7 +104,7 @@ export default function TheatresTable({
                 {!t.tickets.length && <Flag>No price</Flag>}
               </span>
               <span>
-                <b className="block text-sm font-semibold tabular-nums text-strong">{t.seats ? `${count(t.seats)} seats` : "No seats yet"}</b>
+                {t.seats ? <b className="block text-sm font-semibold tabular-nums text-strong">{count(t.seats)} seats</b> : <Flag>No seats</Flag>}
                 {t.fullHouse > 0 && <span className="block text-xs tabular-nums text-faint">{rs(t.fullHouse)}</span>}
               </span>
               <span className="line-clamp-2 text-sm text-body">{managers.length ? managers.map((m) => m.name).join(", ") : <Flag>No manager</Flag>}</span>

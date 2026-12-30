@@ -1,8 +1,9 @@
 import ExcelJS from "exceljs";
-import { INDIAN_MONEY_DASH } from "@/shared/indian-numbers";
+import { INDIAN_COUNT, INDIAN_MONEY_DASH } from "@/shared/indian-numbers";
 import { CANTEEN_GST, gstIn, MC_GST, PARKING_GST, ticketGstRate, ticketTax, type TicketTax } from "@/shared/gst";
 import { lineAmount } from "@/shared/lines";
 import { round2 } from "@/shared/money";
+import { filledPct } from "@/shared/seats";
 import type { ReportShow } from "./rows";
 
 // The office's daily Excel: a row for each show and a column for each ticket rate sold that day, then
@@ -23,6 +24,7 @@ const COLORS = {
 /** Nothing shows as a dash, so the shows that sold stand out. */
 const MONEY = INDIAN_MONEY_DASH;
 const COUNT = '0;-0;"-"';
+const WHOLE = INDIAN_COUNT;
 const PERCENT = '0.##"%"';
 
 type Rate = 5 | 18;
@@ -154,6 +156,8 @@ function columnsFor(rows: Row[]): Column[] {
     plain("distributor", "Distributor Name", 20, (r) => r.share?.distributor || null),
     plain("others", "others-1", 12, () => null),
     plain("movie", "Movie Name", 20, (r) => r.movie),
+    // Not added up: it's the screen's size, the same on each of its shows.
+    plain("capacity", "Capacity (seats)", 16, (r) => r.seats || null, WHOLE),
 
     ...countColumns(5, five, "Rate"),
     ...countColumns(18, eighteen, next("Rate")),
@@ -161,6 +165,13 @@ function columnsFor(rows: Row[]): Column[] {
     ...valueColumns(18, eighteen, next("Value")),
 
     formula("tickets", "Total no of tkts", COLORS.total, (c) => `${c("count5")}+${c("count18")}`, (r) => r.tax.five.sold + r.tax.eighteen.sold, { format: COUNT, width: 16 }),
+    {
+      key: "filled", head: "Seats filled %", fill: COLORS.total, width: 14, format: PERCENT,
+      value: (r, c) => {
+        const pct = r.ran ? filledPct({ seats: r.seats, seated: r.tax.five.sold + r.tax.eighteen.sold }) : null;
+        return pct === null ? null : { formula: `ROUND(${c("tickets")}*100/${c("capacity")},1)`, result: pct };
+      },
+    },
     formula("gross", "Total Gross Collection", COLORS.total, (c) => `${c("gross5")}+${c("gross18")}`, (r) => r.tax.gross, { width: 22 }),
     mcColumn(5),
     mcColumn(18),

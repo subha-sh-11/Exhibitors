@@ -2,7 +2,8 @@ import type { PoolClient } from "pg";
 
 // The company's own theatres and screens, from "theatre_screen_wise_list_updated.docx", the final list.
 // Every database gets them once, the first time the server starts (see db.ts). Names are as the list
-// spells them; seats, districts and ticket rates aren't in it, so the admin adds those on the Theatres page.
+// spells them; seats aren't in it, so company-seats.ts
+// adds those it can. Districts and ticket rates the admin adds on the Theatres page.
 
 type State = "AP" | "TG";
 type CompanyTheatre = { state: State; name: string; centre: string; screens: string[]; multiplex?: true };

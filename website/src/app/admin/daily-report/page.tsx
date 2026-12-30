@@ -8,6 +8,7 @@ import { downloadFile } from "@/frontend/common/download";
 import { count, indiaDay, rs } from "@/frontend/common/format";
 import { card, field, Notice, PageHead, secondary, td, tdRight, th, thRight } from "@/frontend/common/ui";
 import { REGIONS } from "@/shared/regions";
+import { filledText } from "@/shared/seats";
 
 const dayName = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -36,7 +37,7 @@ export default function DailyReportPage() {
   return (
     <div className="space-y-5">
       <PageHead title="Daily report">
-        One Excel file for each day, with every show at every theatre: tickets by rate, maintenance charge, GST, sharing, canteen and parking. It has what the
+        One Excel file for each day, with every show at every theatre: the screen's seats, tickets by rate, maintenance charge, GST, sharing, canteen and parking. It has what the
         managers have entered up to the moment you download it. Choose a region for a file with only its theatres.
       </PageHead>
 
@@ -53,13 +54,14 @@ export default function DailyReportPage() {
       {(error || problem) && <Notice tone="error">{error || problem}</Notice>}
 
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full min-w-[860px]">
+        <table className="w-full min-w-[940px]">
           <thead>
             <tr className="border-b border-line">
               <th className={th}>Day</th>
               <th className={th}>Theatres in</th>
               <th className={thRight}>Shows</th>
               <th className={thRight}>Tickets</th>
+              <th className={thRight}>Seats filled</th>
               <th className={thRight}>Ticket gross</th>
               <th className={thRight}>All GST</th>
               <th className={thRight}>Collected</th>
@@ -69,7 +71,7 @@ export default function DailyReportPage() {
           <tbody>
             {!data && (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-sm text-faint">{loading ? "Loading…" : "Choose other dates."}</td>
+                <td colSpan={9} className="px-4 py-8 text-center text-sm text-faint">{loading ? "Loading…" : "Choose other dates."}</td>
               </tr>
             )}
             {data?.days.map((d) => (
@@ -88,6 +90,7 @@ export default function DailyReportPage() {
                 </td>
                 <td className={tdRight}>{count(d.shows)}</td>
                 <td className={tdRight}>{count(d.sold)}</td>
+                <td className={tdRight}>{filledText(d)}</td>
                 <td className={tdRight}>{rs(d.gross)}</td>
                 <td className={tdRight}>{rs(d.gst)}</td>
                 <td className={`${tdRight} font-semibold text-strong`}>{rs(d.collected)}</td>

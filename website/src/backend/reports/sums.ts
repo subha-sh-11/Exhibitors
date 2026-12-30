@@ -23,6 +23,9 @@ export type Totals = {
   /** Shows not approved yet: waiting, or sent back. */
   waiting: number;
   sold: number;
+  /** Seats the shows had, and tickets sold at them. A show at a screen with no seats set is in neither. */
+  seats: number;
+  seated: number;
   gross: number;
   ticketGst: number;
   /** Ticket money less its GST and the maintenance charge. */
@@ -85,7 +88,7 @@ export function readAsk(q: URLSearchParams): Ask {
 export const readView = (v: string | null): View => (v === null || v === "" ? "state" : isView(v) ? v : "state");
 
 type PieceRow = Record<
-  "theatre_id" | "movie_id" | "shows" | "waiting" | "sold" | "gross" | "ticket_gst" | "nett" | "canteen" | "canteen_gst" | "parking" | "parking_gst" | "other" | keyof OnlineSums,
+  "theatre_id" | "movie_id" | "shows" | "waiting" | "sold" | "seats" | "seated" | "gross" | "ticket_gst" | "nett" | "canteen" | "canteen_gst" | "parking" | "parking_gst" | "other" | keyof OnlineSums,
   string
 >;
 
@@ -96,6 +99,8 @@ async function loadPieces(ask: Ask) {
               COUNT(*) FILTER (WHERE s.reason IS NULL) AS shows,
               COUNT(*) FILTER (WHERE s.status IN ('SUBMITTED', 'DID_NOT_RUN', 'SENT_BACK')) AS waiting,
               COALESCE(SUM(a.n), 0) AS sold,
+              COALESCE(SUM(s.seats) FILTER (WHERE s.reason IS NULL), 0) AS seats,
+              COALESCE(SUM(a.n) FILTER (WHERE s.reason IS NULL AND s.seats > 0), 0) AS seated,
               SUM(s.ticket_total) AS gross, SUM(s.ticket_gst) AS ticket_gst, SUM(s.ticket_nett) AS nett,
               SUM(s.canteen_total) AS canteen, SUM(ROUND(s.canteen_total * ${CANTEEN_GST} / ${100 + CANTEEN_GST}, 2)) AS canteen_gst,
               SUM(s.parking_total) AS parking, SUM(ROUND(s.parking_total * ${PARKING_GST} / ${100 + PARKING_GST}, 2)) AS parking_gst,
@@ -129,6 +134,8 @@ async function loadPieces(ask: Ask) {
       shows: Number(r.shows),
       waiting: Number(r.waiting),
       sold: Number(r.sold),
+      seats: Number(r.seats),
+      seated: Number(r.seated),
       gross: n("gross"),
       ticketGst: n("ticket_gst"),
       nett: n("nett"),
@@ -159,6 +166,8 @@ function add(list: Piece[]): Totals {
     shows: sum("shows"),
     waiting: sum("waiting"),
     sold: sum("sold"),
+    seats: sum("seats"),
+    seated: sum("seated"),
     gross: sum("gross"),
     ticketGst: sum("ticketGst"),
     nett: sum("nett"),

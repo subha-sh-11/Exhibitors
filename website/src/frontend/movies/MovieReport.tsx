@@ -5,19 +5,23 @@ import type { MovieReport as Report, ReportRow } from "@/backend/shows/report";
 import { useApi } from "@/frontend/common/api";
 import { count, dayLabel, rs } from "@/frontend/common/format";
 import { card, Notice, openLink, openRow } from "@/frontend/common/ui";
+import { filledText, type SeatSums } from "@/shared/seats";
 import { ALL_THEATRES, districtsOf, matchesTheatre, TheatreFilterBar } from "@/frontend/theatres/TheatreFilters";
 import TheatreDayDrawer from "./TheatreDayDrawer";
 
 const DAY = ["shows", "gross", "gst", "nett", "audience", "canteen", "parking", "other", "collected"] as const;
 const RUN = ["runGross", "runAudience", "runCollected"] as const;
 type Key = (typeof DAY)[number] | (typeof RUN)[number];
-type Sums = Record<Key, number>;
+type Sums = Record<Key, number> & SeatSums;
 const MONEY = new Set<Key>(["gross", "gst", "nett", "canteen", "parking", "other", "collected", "runGross", "runCollected"]);
 
 const sumOf = (rows: ReportRow[]): Sums =>
-  Object.fromEntries([...DAY, ...RUN].map((k) => [k, Math.round(rows.reduce((n, r) => n + r[k], 0) * 100) / 100])) as Sums;
+  Object.fromEntries([...DAY, ...RUN, "seats" as const, "seated" as const].map((k) => [k, Math.round(rows.reduce((n, r) => n + r[k], 0) * 100) / 100])) as Sums;
 /** A dash for nothing, so the figures that are there stand out. */
 const shown = (k: Key, n: number) => (!n ? "—" : MONEY.has(k) ? rs(n) : count(n));
+
+/** How full the day's shows were, under the audience. */
+const Filled = ({ of }: { of: SeatSums }) => (of.seats > 0 ? <span className="block text-xs font-normal text-faint">{filledText(of)} full</span> : null);
 
 const num = "px-3 py-2.5 text-right text-sm tabular-nums whitespace-nowrap";
 const head = "px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-faint whitespace-nowrap";
@@ -52,7 +56,10 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
   const cells = (s: Sums, strong = false) => (
     <>
       {DAY.map((k) => (
-        <td key={k} className={`${num} ${strong ? "font-semibold text-strong" : "text-body"}`}>{shown(k, s[k])}</td>
+        <td key={k} className={`${num} ${strong ? "font-semibold text-strong" : "text-body"}`}>
+          {shown(k, s[k])}
+          {k === "audience" && <Filled of={s} />}
+        </td>
       ))}
       {RUN.map((k) => (
         <td key={k} className={`${num} ${run} ${strong ? "font-semibold text-strong" : "text-body"}`}>{shown(k, s[k])}</td>
@@ -135,6 +142,7 @@ export default function MovieReport({ movieId, date, onDate }: { movieId: string
                     {DAY.map((k) => (
                       <td key={k} className={`${num} ${k === "collected" ? "font-semibold text-strong" : "text-body"}`}>
                         {shown(k, t[k])}
+                        {k === "audience" && <Filled of={t} />}
                         {k === "shows" && t.waiting > 0 && <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">{t.waiting} waiting</span>}
                       </td>
                     ))}

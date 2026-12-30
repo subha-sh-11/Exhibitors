@@ -21,6 +21,10 @@ export type ReportShow = {
   show: string;
   time: string | null;
   movie: string;
+  /** Seats in the screen, or 0 when they aren't set. */
+  seats: number;
+  /** It ran and its figures are in, so how full it was can be worked out. */
+  ran: boolean;
   sales: ShowSales;
   /** What the distributor and the theatre each get, by the rules on the Terms page. Null for a show that didn't run. */
   share: Share | null;
@@ -60,6 +64,7 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
   return theatres.flatMap((t) => {
     const shows = entered.filter((r) => r.theatre_id === t.id);
     const nameOf = (screen: string) => (t.screens.length > 1 && screen ? `${t.name}, ${screen}` : t.name);
+    const seatsIn = new Map(t.screens.map((s) => [s.id, s.seats]));
     const taken = new Set(shows.map((r) => slotId(r.screen_id, r.slot_key)));
     const place = { region: t.region, date, area: [...new Set([t.centre, t.district].filter(Boolean))].join(", ") };
 
@@ -70,6 +75,8 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
       show: r.label,
       time: r.time,
       movie: r.movie_name ?? "",
+      seats: r.seats || seatsIn.get(r.screen_id) || 0,
+      ran: !r.reason,
       sales: salesOf(r),
       share: shareOf.get(r.id) ?? null,
       status: r.reason ? `Didn't run: ${r.reason}` : STATUS[r.status],
@@ -84,6 +91,8 @@ export async function dailyRows(day: string, regionAsked: string | null): Promis
           show: x.label,
           time: x.time,
           movie: "",
+          seats: s.seats,
+          ran: false,
           sales: { ...NOTHING_SOLD, mc: t.mc },
           share: null,
           status: closedAt.has(t.id) ? "No show" : "Not entered",
@@ -122,14 +131,19 @@ export async function dailyList(from: string | null, to: string | null, regionAs
   const days = [];
   for (let date = last; date >= first; date = addDays(date, -1)) {
     const list = byDay.get(date) ?? [];
-    const day = { date, theatres: new Set(list.map((r) => r.theatre_id)).size, shows: 0, waiting: 0, sentBack: 0, sold: 0, gross: 0, gst: 0, collected: 0 };
+    const day = { date, theatres: new Set(list.map((r) => r.theatre_id)).size, shows: 0, waiting: 0, sentBack: 0, sold: 0, seats: 0, seated: 0, gross: 0, gst: 0, collected: 0 };
     for (const r of list) {
       const sales = salesOf(r);
       const tax = ticketTax(sales.tickets, sales.is3d, sales.mc);
       if (!r.reason) day.shows++;
       if (r.status === "SUBMITTED" || r.status === "DID_NOT_RUN") day.waiting++;
       if (r.status === "SENT_BACK") day.sentBack++;
-      day.sold += tax.five.sold + tax.eighteen.sold;
+      const sold = tax.five.sold + tax.eighteen.sold;
+      day.sold += sold;
+      if (!r.reason && r.seats) {
+        day.seats += r.seats;
+        day.seated += sold;
+      }
       day.gross += tax.gross;
       day.gst += tax.gst + gstIn(sales.canteen, CANTEEN_GST) + gstIn(sales.parking, PARKING_GST);
       day.collected += tax.gross + sales.canteen + sales.parking + sales.other;

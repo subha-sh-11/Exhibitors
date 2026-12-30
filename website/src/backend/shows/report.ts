@@ -18,6 +18,8 @@ type SumRow = {
   gst: string;
   nett: string;
   audience: string;
+  seats: string;
+  seated: string;
   canteen: string;
   parking: string;
   other: string;
@@ -58,6 +60,8 @@ export async function movieReport(movieId: string, day: string | null) {
             COALESCE(SUM(s.ticket_gst) FILTER (WHERE s.date = $2), 0) AS gst,
             COALESCE(SUM(s.ticket_nett) FILTER (WHERE s.date = $2), 0) AS nett,
             COALESCE(SUM(a.n) FILTER (WHERE s.date = $2), 0) AS audience,
+            COALESCE(SUM(s.seats) FILTER (WHERE s.date = $2 AND s.reason IS NULL), 0) AS seats,
+            COALESCE(SUM(a.n) FILTER (WHERE s.date = $2 AND s.reason IS NULL AND s.seats > 0), 0) AS seated,
             COALESCE(SUM(s.canteen_total) FILTER (WHERE s.date = $2), 0) AS canteen,
             COALESCE(SUM(s.parking_total) FILTER (WHERE s.date = $2), 0) AS parking,
             COALESCE(SUM(s.other_total) FILTER (WHERE s.date = $2), 0) AS other,
@@ -97,6 +101,9 @@ export async function movieReport(movieId: string, day: string | null) {
         gst,
         nett,
         audience: Number(s?.audience ?? 0),
+        /** Seats in the day's shows, and tickets sold where the seats are known. */
+        seats: Number(s?.seats ?? 0),
+        seated: Number(s?.seated ?? 0),
         canteen,
         parking,
         other,

@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { INDIAN_COUNT, INDIAN_MONEY } from "@/shared/indian-numbers";
+import { filledPct } from "@/shared/seats";
 import { ONLINE_IN, VIEW_TITLE, type View } from "@/shared/reports";
 import type { EveryView, ReportRow } from "./sums";
 
@@ -40,6 +41,15 @@ function columnsFor(view: View): Column[] {
     ...(view === "theatre" ? [] : [counted("Theatres", (r) => r.theatres, 9, false)]),
     counted("Shows", (r) => r.shows, 9),
     counted("Tickets sold", (r) => r.sold, 12),
+    counted("Seats in those shows", (r) => r.seats, 13),
+    {
+      head: "Seats filled %", width: 11, format: '0.##"%"',
+      value: (r, c) => {
+        const pct = filledPct(r);
+        // Tickets sold where the seats aren't set can't be in it, so then it's only the figure.
+        return pct === null || r.seated !== r.sold ? pct : { formula: `ROUND(${c("Tickets sold")}*100/${c("Seats in those shows")},1)`, result: pct };
+      },
+    },
     amount("Ticket gross", (r) => r.gross, 16),
     amount("Ticket GST", (r) => r.ticketGst),
     amount("Ticket nett", (r) => r.nett, 16),

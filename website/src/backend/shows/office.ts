@@ -53,17 +53,30 @@ export async function officeSummary(filter: ShowFilter) {
       };
     });
   const most = "SUM(s.ticket_total + s.canteen_total + s.parking_total + s.other_total) DESC, 2";
-  const [days, movies, theatres, regions] = await Promise.all([
+  const [days, movies, theatres, regions, [full]] = await Promise.all([
     by("s.date::text", "NULL::text", "1"),
     by("s.movie_id", "m.name", most),
     by("s.theatre_id", "t.theatre", most),
     by("COALESCE(t.region, '')", "COALESCE(t.region, 'A removed theatre')", most),
+    query<{ sold: string; seats: string; seated: string }>(
+      `SELECT COALESCE(SUM(a.n), 0) AS sold,
+              COALESCE(SUM(s.seats) FILTER (WHERE s.reason IS NULL), 0) AS seats,
+              COALESCE(SUM(a.n) FILTER (WHERE s.reason IS NULL AND s.seats > 0), 0) AS seated
+         FROM exhibitor_shows s
+         CROSS JOIN LATERAL (SELECT COALESCE(SUM(NULLIF(l ->> 'qty', '')::numeric), 0) AS n FROM jsonb_array_elements(s.tickets) l) a
+        ${where}`,
+      args
+    ),
   ]);
   return {
     total: {
       shows: days.reduce((n, d) => n + d.shows, 0),
       waiting: days.reduce((n, d) => n + d.waiting, 0),
       ...totalsOf(days),
+      sold: Number(full.sold),
+      /** Seats in the shows that ran, and tickets sold where the seats are known. */
+      seats: Number(full.seats),
+      seated: Number(full.seated),
     },
     days,
     movies,

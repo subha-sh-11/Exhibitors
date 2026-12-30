@@ -12,6 +12,7 @@ import IncomeChart, { type DayIncome } from "@/frontend/dashboard/IncomeChart";
 import IncomeTable from "@/frontend/dashboard/IncomeTable";
 import TodoCard from "@/frontend/dashboard/TodoCard";
 import { round2 } from "@/shared/money";
+import { filledText } from "@/shared/seats";
 
 type Period = "1" | "7" | "30";
 
@@ -52,7 +53,7 @@ export default function DashboardPage() {
         <div className={`space-y-5 transition-opacity ${loading ? "opacity-60" : ""}`}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Metric main label="Collected" value={rs(t.income)} hint={`${count(t.shows)} ${t.shows === 1 ? "show" : "shows"}`} />
-            <Metric label="Tickets" value={rs(t.ticketTotal)} swatch={CHART.tickets} />
+            <Metric label="Tickets" value={rs(t.ticketTotal)} swatch={CHART.tickets} hint={`${count(t.sold)} sold${t.seats ? `, ${filledText(t)} of seats` : ""}`} />
             <Metric label="Canteen" value={rs(t.canteenTotal)} swatch={CHART.canteen} />
             <Metric label="Parking" value={rs(t.parkingTotal)} swatch={CHART.parking} />
             <Metric label="Other" value={rs(t.otherTotal)} swatch={CHART.other} />

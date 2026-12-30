@@ -1,3 +1,4 @@
+import { FILL_SHOW_SEATS } from "@/backend/core/company-seats";
 import { ensureTables, query } from "@/backend/core/db";
 import { isClock, readMoney } from "@/backend/core/input";
 import { pool } from "@/backend/core/pool";
@@ -230,6 +231,8 @@ export async function saveTheatre(id: string | null, body: Record<string, unknow
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0) RETURNING ${COLUMNS}`,
       values
     );
+    // Seats typed for the first time also count for the shows already entered there.
+    if (id) await client.query(FILL_SHOW_SEATS, [theatreId]);
     await client.query("COMMIT");
     return theatreOf(rows[0]);
   } catch (e) {

@@ -8,6 +8,7 @@ import { downloadFile } from "@/frontend/common/download";
 import { count, indiaDay, rs } from "@/frontend/common/format";
 import { card, CHART, field, Metric, Notice, PageHead, secondary, Segmented, td, tdRight, th, thRight } from "@/frontend/common/ui";
 import { regionsIn, REGIONS, STATES, stateOf, type State } from "@/shared/regions";
+import { filledText } from "@/shared/seats";
 import { isView, ONLINE_IN, OPENS_TO, VIEW_TITLE, VIEWS, type View } from "@/shared/reports";
 
 type Asked = { by?: string; from?: string; to?: string; state?: string; region?: string; theatreId?: string; movieId?: string };
@@ -167,7 +168,7 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
       {t && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Metric main label="Collected" value={rs(t.collected)} hint={`${showDay(from)} to ${showDay(to)}`} />
-          <Metric label="Tickets sold" value={count(t.sold)} hint={`${count(t.shows)} shows`} />
+          <Metric label="Tickets sold" value={count(t.sold)} hint={`${count(t.shows)} shows${t.seats ? `, ${filledText(t)} of seats` : ""}`} />
           <Metric label="Ticket gross" value={rs(t.gross)} swatch={CHART.tickets} hint={`Nett ${rs(t.nett)}`} />
           <Metric label="All GST" value={rs(t.gst)} hint="Tickets, canteen and parking" />
           <Metric label="Cash" value={rs(t.cash)} hint={`${rs(t.online)} paid online`} />
@@ -186,12 +187,13 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
       )}
 
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full min-w-[980px]">
+        <table className="w-full min-w-[1060px]">
           <thead>
             <tr className="border-b border-line">
               <th className={`${th} min-w-48`}>{VIEW_TITLE[view]}</th>
               <th className={thRight}>Shows</th>
               <th className={thRight}>Tickets sold</th>
+              <th className={thRight}>Seats filled</th>
               <th className={thRight}>Ticket gross</th>
               <th className={thRight}>Canteen</th>
               <th className={thRight}>Parking</th>
@@ -204,7 +206,7 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
           <tbody>
             {!data?.rows.length && (
               <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-sm text-faint">
+                <td colSpan={11} className="px-4 py-8 text-center text-sm text-faint">
                   {loading || !data ? (error ? "" : "Loading…") : "No shows on these days. Choose other dates or clear a filter."}
                 </td>
               </tr>
@@ -219,6 +221,7 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
                 <td className={`${td} font-semibold text-strong`}>Total</td>
                 <td className={tdRight}>{count(t.shows)}</td>
                 <td className={tdRight}>{count(t.sold)}</td>
+                <td className={tdRight}>{filledText(t)}</td>
                 <td className={tdRight}>{rs(t.gross)}</td>
                 <td className={tdRight}>{rs(t.canteen)}</td>
                 <td className={tdRight}>{rs(t.parking)}</td>
@@ -233,7 +236,7 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<As
       </div>
       <p className="max-w-3xl text-xs text-faint">
         Every show entered counts, approved or not. Amounts include their GST, as the managers entered them. Ticket nett is the gross less its GST and the
-        maintenance charge. Kurnool and Eluru are counted in Andhra Pradesh.
+        maintenance charge. Seats filled counts only screens whose seats are set in Theatres. Kurnool and Eluru are counted in Andhra Pradesh.
       </p>
     </div>
   );
@@ -269,6 +272,7 @@ function Row({ r, most, opens, onOpen }: { r: ReportRow; most: number; opens: st
       </td>
       <td className={tdRight}>{count(r.shows)}</td>
       <td className={tdRight}>{count(r.sold)}</td>
+      <td className={tdRight}>{filledText(r)}</td>
       <td className={tdRight}>{rs(r.gross)}</td>
       <td className={tdRight}>{rs(r.canteen)}</td>
       <td className={tdRight}>{rs(r.parking)}</td>
