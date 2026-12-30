@@ -6,7 +6,7 @@ import type { Role } from "@/shared/roles";
 import { recordLogin } from "./login-history";
 import { verifyPassword } from "./passwords";
 import { OWNER_KEY } from "./session";
-import { checkSignIn } from "./sign-in";
+import { checkSignIn, MAX_TRIES, TRIES_WINDOW_MS } from "./sign-in";
 
 // Signing in on the phone app. A manager uses their mobile number and a code, or a username and password.
 // An admin uses the same username and password as on the website.
@@ -14,7 +14,6 @@ import { checkSignIn } from "./sign-in";
 const CODE_MS = 5 * 60 * 1000;
 const CODE_WINDOW_MS = 10 * 60 * 1000;
 const CODES_PER_WINDOW = 3;
-const MAX_TRIES = 5;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
@@ -107,7 +106,7 @@ async function checkManager(username: string, password: string): Promise<string>
     `UPDATE managers SET wrong_tries = CASE WHEN wrong_at > $2 THEN wrong_tries + 1 ELSE 1 END,
             wrong_at = CASE WHEN wrong_at > $2 AND wrong_tries >= $3 THEN wrong_at ELSE now() END
       WHERE username = $1 AND status = 'approved' RETURNING id, password_hash, wrong_tries`,
-    [username, new Date(Date.now() - CODE_WINDOW_MS), MAX_TRIES]
+    [username, new Date(Date.now() - TRIES_WINDOW_MS), MAX_TRIES]
   );
   if (manager && manager.wrong_tries > MAX_TRIES) throw new Problem("Too many wrong tries. Wait 10 minutes and try again.", 429);
   if (!manager || !verifyPassword(password, manager.password_hash)) throw new Problem("That username or password isn't right.");

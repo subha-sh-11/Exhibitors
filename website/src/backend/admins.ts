@@ -62,7 +62,8 @@ export async function changeAdmin(body: Record<string, unknown>): Promise<Admin>
   const password = body.password === undefined ? null : readPassword(body.password);
   const [row] = await query<Row>(
     `UPDATE app_users SET name = $2, phone = $3, password_hash = COALESCE($4, password_hash),
-            password_at = CASE WHEN $4::text IS NULL THEN password_at ELSE $5 END
+            password_at = CASE WHEN $4::text IS NULL THEN password_at ELSE $5 END,
+            wrong_tries = CASE WHEN $4::text IS NULL THEN wrong_tries ELSE 0 END
       WHERE id = $1 RETURNING ${COLUMNS}`,
     [id, text(body.name ?? before.name, 80), text(body.phone ?? before.phone, 30), password, Date.now()]
   );

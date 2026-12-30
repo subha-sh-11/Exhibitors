@@ -56,6 +56,8 @@ export const TABLES = `
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_at BIGINT;
   ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_sign_in TIMESTAMPTZ;
+  ALTER TABLE app_users ADD COLUMN IF NOT EXISTS wrong_tries INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE app_users ADD COLUMN IF NOT EXISTS wrong_at TIMESTAMPTZ;
   CREATE TABLE IF NOT EXISTS exhibitor_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
   -- A manager's theatres. A theatre can have more than one manager.
   CREATE TABLE IF NOT EXISTS manager_theatres (manager_id TEXT NOT NULL, theatre_id TEXT NOT NULL, PRIMARY KEY (manager_id, theatre_id));

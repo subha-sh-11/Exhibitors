@@ -18,7 +18,7 @@ to `.env` and set it there.
 
 ## Make the Android app
 
-1. In `eas.json`, replace `https://SET-THE-EXHIBITORS-WEBSITE-ADDRESS` with the live website's address.
+1. `eas.json` has the live website's address, `https://d1l6juniwwhnc1.cloudfront.net`. Change it there if the website moves.
    The number managers call for help is set on the website, on the Managers page. To build one in for when none is set,
    add `EXPO_PUBLIC_SUPPORT_PHONE` next to the address.
 2. `npx eas-cli@latest init` to make this app its own project. Don't link it to the distribution app's project.
